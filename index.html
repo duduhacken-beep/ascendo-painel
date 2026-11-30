@@ -8,7 +8,7 @@
 <link rel="icon" href="logo.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <!-- fundo: as três curvas da chama, em deriva lenta atrás do vidro -->
@@ -31,18 +31,19 @@
 </main>
 
 <div id="app" hidden>
-  <aside class="trilho vidro">
-    <a class="marca" href="#producao"><img src="logo.svg" alt="" width="30" height="32"><span>ASCENDO</span></a>
-    <nav>
-      <span class="indicador" aria-hidden="true"></span>
-      <a href="#producao">Produção</a>
-      <a href="#analise">Análise</a>
-      <a href="#contingencia">Contingência</a>
-      <a href="#notificacoes">Notificações<b id="selo-novas" hidden></b></a>
-      <a href="#config">Configurações</a>
-    </nav>
+  <header class="cabecalho">
+    <a class="marca" href="#producao"><svg class="chama" viewBox="0 0 401 421" aria-hidden="true"><path class="f1" fill="#F5EDE2" d="M260 40 C273 76 259 104 235 126 C210 151 164 170 141 200 C111 237 115 289 142 326 C128 292 139 265 160 245 C180 227 202 219 234 201 C284 175 313 129 278 64 Z"/><path class="f2" fill="#FF1B20" d="M314 131 C321 170 295 195 262 214 C223 236 181 249 163 282 C147 309 153 342 169 370 C160 338 176 316 200 300 C230 280 271 270 299 246 C333 218 333 170 314 131 Z"/><path class="f3" fill="#F5EDE2" d="M302 255 C286 272 260 281 238 294 C199 314 181 340 182 382 C192 350 213 344 240 330 C272 315 295 296 302 255 Z"/></svg><span>ASCENDO</span></a>
+    <a class="sino vidro" href="#notificacoes" aria-label="Notificações"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8M10.5 20a1.8 1.8 0 003 0"/></svg><b id="selo-novas" hidden></b></a>
     <button id="sair" class="btn quieto">Sair</button>
-  </aside>
+  </header>
+  <nav class="flutuante vidro" aria-label="Seções">
+    <span class="indicador" aria-hidden="true"></span>
+    <a href="#producao" data-nome="Produção" aria-label="Produção"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg></a>
+    <a href="#tarefas" data-nome="Tarefas" aria-label="Tarefas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h11M10 12h11M10 18h11M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg></a>
+    <a href="#analise" data-nome="Análise" aria-label="Análise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg></a>
+    <a href="#contingencia" data-nome="Contingência" aria-label="Contingência"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></a>
+    <a href="#config" data-nome="Configurações" aria-label="Configurações"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/></svg></a>
+  </nav>
   <section id="tela" class="tela"></section>
 </div>
 
@@ -51,6 +52,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script type="module" src="app.js?v=3"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>

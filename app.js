@@ -1,7 +1,8 @@
-import { db, URL_WEBHOOK } from './dados.js?v=3';
-import { analise as telaAnalise } from './analise.js?v=3';
-import { cpaDaOferta } from './tracker.js?v=3';
-import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, esc, nomeEvento, urlSegura } from './regras.js?v=3';
+import { db, URL_WEBHOOK } from './dados.js?v=5';
+import { analise as telaAnalise } from './analise.js?v=5';
+import { cpaDaOferta } from './tracker.js?v=5';
+import { tarefas as telaTarefas } from './tarefas.js?v=5';
+import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, enderecoLoja, esc, nomeEvento, paragrafos, urlSegura } from './regras.js?v=5';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -13,7 +14,7 @@ const NOME = Object.fromEntries(LISTAS);
 const STATUS = { aquecendo: 'Aquecendo', pronta: 'Pronta', em_uso: 'Em uso', restrita: 'Restrita', bloqueada: 'Bloqueada' };
 const TIPOS = ['BM', 'Conta de anúncio', 'Página', 'Perfil', 'Pixel', 'Domínio'];
 
-let cartoes = [], contas = [], vendas = [], gastos = [], impostos = {}, busca = '';
+let cartoes = [], contas = [], vendas = [], gastos = [], impostos = {}, lista_tarefas = [], busca = '';
 // o que cada um já viu fica no próprio navegador
 const visto = () => localStorage.getItem('avisos_vistos') || '';
 const novas = () => vendas.filter(v => v.recebido_em > visto());
@@ -33,6 +34,7 @@ async function carregar() {
   let config;
   [cartoes, contas, vendas, gastos, config] = await Promise.all([db.listar('cartoes'), db.listar('contas'), db.ultimasVendas(), db.listar('gastos'), db.listar('config')]);
   impostos = config.find(c => c.id === 'impostos')?.dados || {};
+  lista_tarefas = config.filter(c => c.id.startsWith('tarefa:') && !c.dados.apagada);
   contarNovas();
 }
 
@@ -48,13 +50,14 @@ function cartaoHTML(c) {
   const d = c.dados || {}, img = urlSegura((d.imagens || '').split('\n')[0] || '');
   const selos = criterios(d).map(k => `<span class="selo ${k.ok === true ? 'bom' : k.ok === false ? 'ruim' : ''}">${esc(k.nome)}</span>`).join('');
   const lista = CHECKLISTS[c.lista], n = lista ? feitos(c, c.lista) : 0;
-  return `<button type="button" class="cartao" data-id="${esc(c.id)}">
-    ${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+  const loja = enderecoLoja(d.dominio);
+  return `<div class="cartao" role="button" tabindex="0" data-id="${esc(c.id)}">
+    ${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sem-capa">Sem foto ainda</span>'}
     <h3>${esc(c.titulo)}</h3>
-    <span class="meta">${esc([d.dominio, d.idioma, d.paises, d.anunciantes ? d.anunciantes + ' anunciantes' : ''].filter(Boolean).join(', '))}</span>
+    ${loja ? `<a class="endereco" href="${esc(loja.url)}" target="_blank" rel="noopener noreferrer">${esc(loja.texto)} ↗</a>` : ''}
     <span class="selos">${selos}${c.motivo && ['descartadas', 'rejeitadas'].includes(c.lista) ? `<span class="selo alerta">${esc(c.motivo)}</span>` : ''}</span>
     ${lista ? `<span class="meta">${n} de ${lista.length} feitos</span><span class="barra" style="--p:${n / lista.length}"><i></i></span>` : ''}
-  </button>`;
+  </div>`;
 }
 
 const daLista = id => cartoes.filter(c => c.lista === id && (!busca || JSON.stringify([c.titulo, c.dados]).toLowerCase().includes(busca))).sort((a, b) => a.posicao - b.posicao);
@@ -103,6 +106,32 @@ async function soltou(ev) {
 }
 
 /* ---------- cartão aberto ---------- */
+// o que foi minerado é fato: só leitura, com os endereços clicáveis
+function fatos(c) {
+  const d = c.dados || {};
+  const [, nome, sub] = c.titulo.match(/^(.*?)\s*(?:\((.*)\))?$/s);
+  const fotos = (d.imagens || '').split('\n').map(urlSegura).filter(Boolean);
+  const endereco = enderecoLoja(d.dominio), loja = endereco?.url;
+  const rotulo = u => { const x = new URL(u); const fim = x.pathname.split('/').filter(Boolean).pop(); const t = (fim || x.hostname.replace('www.', '')).replace(/[-_]+/g, ' '); return t.length > 34 ? t.slice(0, 33).trimEnd() + '…' : t; };
+  const link = (u, t, classe = '') => u ? `<a class="btn ${classe}" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(u)}">${esc(t)} ↗</a>` : '';
+  const outros = (d.links || '').split('\n').map(urlSegura).filter(Boolean);
+  const dias = diasNoAr(d.desde), data = d.desde ? d.desde.split('-').reverse().join('/') : '';
+  const numero = (v, r) => (v === '' || v == null ? '' : `<div><b>${esc(v)}</b><span>${esc(r)}</span></div>`);
+  const bloco = (t, texto, classe = '') => texto?.trim() ? `<section class="${classe}"><h3>${t}</h3>${paragrafos(texto)}</section>` : '';
+  const ficha = [['Loja', loja && `<a href="${esc(loja)}" target="_blank" rel="noopener noreferrer">${esc(endereco.texto)}</a>`], ['Países', esc(d.paises)], ['Língua', esc(d.idioma)], ['Onde anuncia', esc(d.plataformas)]].filter(x => x[1]);
+  return {
+    aside: `<aside>
+      ${fotos.length ? `<img class="hero" src="${esc(fotos[0])}" alt="Foto do produto" referrerpolicy="no-referrer">` : '<div class="sem-foto">Sem foto do produto ainda</div>'}
+      ${fotos.length > 1 ? `<div class="minis">${fotos.map((u, i) => `<button type="button" data-foto="${esc(u)}" aria-label="Ver foto ${i + 1}"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`).join('')}</div>` : ''}
+      <div class="links">${link(loja, 'Abrir a loja', 'primario')}${link(urlSegura(d.biblioteca || ''), 'Ver anúncios')}${link(urlSegura(d.instagram || ''), 'Instagram')}${link(urlSegura(d.drive || ''), 'Drive')}${outros.map(u => link(u, rotulo(u))).join('')}</div>
+    </aside>`,
+    topo: `<div class="cabeca"><div><h2>${esc(nome || c.titulo)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div><button type="button" class="btn quieto" data-fechar>Fechar</button></div>
+      <div class="destaques">${numero(d.preco_usd && 'US$ ' + String(d.preco_usd).replace('.', ','), 'preço')}${numero(d.anuncios, 'anúncios ativos')}${numero(dias, data ? 'dias no ar, desde ' + data : 'dias no ar')}${numero(d.anunciantes, Number(d.anunciantes) === 1 ? 'anunciante' : 'anunciantes')}</div>
+      ${bloco('Dá para modelar?', d.modelavel, 'veredito')}${bloco('O que vende', d.analise)}${bloco('Variações e concorrentes', d.variacoes)}
+      ${ficha.length ? `<dl>${ficha.map(([t, v]) => `<dt>${t}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}`,
+  };
+}
+
 function abrirCartao(c) {
   const d = c.dados || {}, m = $('#modal');
   const fases = ['modelagem', 'criacao', 'prontas', 'escalaveis'];
@@ -111,13 +140,14 @@ function abrirCartao(c) {
   const links = [d.biblioteca, ...(d.links || '').split('\n'), d.instagram, d.drive].map(u => urlSegura(u || '')).filter(Boolean);
   const imagens = (d.imagens || '').split('\n').map(u => urlSegura(u)).filter(Boolean);
 
-  m.innerHTML = `<form method="dialog">
-    <div class="cabeca"><input name="titulo" value="${esc(c.titulo)}" placeholder="Nome da oferta" aria-label="Nome da oferta" required>
-      <button type="button" class="btn quieto" data-fechar>Fechar</button></div>
-    <div class="grade">
-      ${opcoes('lista', 'Lista', c.lista, LISTAS)}
+  const v = c.id ? fatos(c) : null;
+  const lista = `<div class="grade">
+      ${opcoes('lista', v ? 'Mover para' : 'Lista', c.lista, LISTAS)}
       ${campo('motivo', 'Motivo (descartada ou rejeitada)', c.motivo)}
-    </div>
+    </div>`;
+  const digitar = () => `<div class="cabeca"><input name="titulo" value="${esc(c.titulo)}" placeholder="Nome da oferta" aria-label="Nome da oferta" required>
+      <button type="button" class="btn quieto" data-fechar>Fechar</button></div>
+    ${lista}
     <div class="selos">${criterios(d).map(k => `<span class="selo ${k.ok === true ? 'bom' : k.ok === false ? 'ruim' : ''}">${esc(k.nome)}</span>`).join('')}</div>
     <fieldset><legend>Onde roda e escala</legend><div class="grade">
       ${campo('dominio', 'Domínio', d.dominio)}${campo('paises', 'Países onde roda', d.paises)}${campo('idioma', 'Língua', d.idioma)}${campo('plataformas', 'Onde está rodando', d.plataformas)}
@@ -133,8 +163,12 @@ function abrirCartao(c) {
     </div>
     ${links.length ? `<div class="links">${links.map(u => `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(new URL(u).hostname.replace('www.', ''))}</a>`).join('')}</div>` : ''}
     ${imagens.length ? `<div class="grade">${imagens.map(u => `<img src="${esc(u)}" alt="Imagem de referência" style="width:100%;border-radius:12px" referrerpolicy="no-referrer">`).join('')}</div>` : ''}
-    </fieldset>
-    <fieldset><legend>Preço e CPA máximo</legend><div class="grade">
+    </fieldset>`;
+
+  m.classList.toggle('ficha', !!v);
+  m.innerHTML = `<form method="dialog">
+    ${v ? `<div class="colunas">${v.aside}<div class="corpo">${v.topo}${lista}` : digitar()}
+    <fieldset ${v && !d.pais && !d.ticket && !['modelagem', 'criacao', 'prontas', 'teste', 'escalaveis'].includes(c.lista) ? 'hidden' : ''}><legend>Preço e CPA máximo</legend><div class="grade">
       ${opcoes('pais', 'País de venda', d.pais, [['', 'Definir na Modelagem'], ...PAISES.map(p => [p, p])])}
       ${campo('ticket', 'Ticket (R$ no Brasil, US$ fora)', d.ticket, 'type="number" step="0.01" min="0"')}
     </div><div class="cpa" aria-live="polite"></div></fieldset>
@@ -147,11 +181,16 @@ function abrirCartao(c) {
       ${opcoes('conta', 'Conta usada', d.conta, [['', 'Nenhuma'], ...contas.map(x => [x.id, x.nome])])}${campo('inicio_teste', 'Início do teste', d.inicio_teste, 'type="date"')}
       ${campo('corte_gasto', 'Gastar até X sem venda', d.corte_gasto, 'type="number" step="0.01"')}${campo('corte_dias', 'Avaliar após N dias', d.corte_dias, 'type="number"')}
     </div></fieldset>` : ''}
-    <fieldset><legend>Observações</legend>${area('obs', 'Notas livres', d.obs)}</fieldset>
+    <fieldset><legend>Observações</legend>${area('obs', 'Notas livres', d.obs)}${v ? campo('drive', 'Pasta no Drive', d.drive, 'type="url"') : ''}</fieldset>
+    ${v ? '</div></div>' : ''}
     <footer>${c.id ? '<button type="button" class="btn quieto perigo" data-apagar>Apagar</button>' : ''}<button class="btn primario" value="salvar">Salvar oferta</button></footer>
   </form>`;
 
   const form = $('form', m);
+  const motivo = () => (form.motivo.parentElement.hidden = !['descartadas', 'rejeitadas'].includes(form.lista.value));
+  form.lista.addEventListener('change', motivo);
+  motivo();
+  $$('[data-foto]', m).forEach(b => (b.onclick = () => ($('.hero', m).src = b.dataset.foto)));
   const calcular = () => {
     const pais = form.pais.value, r = cpaMaximo(form.ticket.value, pais);
     $('.cpa', m).innerHTML = pais && r ? `<span>CPA máximo em ${esc(pais)}<b>${r.moeda} ${r.valor.toFixed(2).replace('.', ',')}</b></span><span class="selo">ticket menos taxas da Cakto no cartão</span>` : '<span class="selo">Informe país e ticket</span>';
@@ -185,7 +224,7 @@ function abrirCartao(c) {
     const item = (f, i) => ((checklist[f] ||= [])[i] ||= {});
     $$('input[type="checkbox"][data-fase]', form).forEach(x => (item(x.dataset.fase, +x.dataset.i).feito = x.checked));
     $$('textarea[data-desc]', form).forEach(x => (item(x.dataset.fase, +x.dataset.desc).desc = x.value));
-    const novo = { ...c, titulo, lista, motivo, dados: { ...d, ...resto }, checklist, posicao: c.posicao ?? Date.now() / 1e6 };
+    const novo = { ...c, titulo: titulo ?? c.titulo, lista, motivo, dados: { ...d, ...resto }, checklist, posicao: c.posicao ?? Date.now() / 1e6 };
     try {
       const salvo = await db.salvar('cartoes', novo);
       cartoes = [...cartoes.filter(x => x.id !== salvo.id), salvo];
@@ -193,6 +232,7 @@ function abrirCartao(c) {
     } catch (e) { falhou(e); }
   };
   m.showModal();
+  m.scrollTop = 0;
 }
 
 /* ---------- Análise ---------- */
@@ -217,6 +257,7 @@ function contingencia(tela) {
 
 function abrirConta(c) {
   const m = $('#modal');
+  m.classList.remove('ficha');
   m.innerHTML = `<form>
     <div class="cabeca"><h2 style="margin-right:auto">${c.id ? 'Editar conta' : 'Nova conta'}</h2><button type="button" class="btn quieto" data-fechar>Fechar</button></div>
     <p class="selo alerta">Não escreva senha, token ou dado de cartão aqui</p>
@@ -297,22 +338,26 @@ async function config(tela) {
 }
 
 /* ---------- navegação ---------- */
-const TELAS = { producao, analise, contingencia, notificacoes, config };
+const tarefas = tela => telaTarefas(tela, {
+  lista: lista_tarefas, db, avisar, falhou,
+  salvou: linha => { lista_tarefas = [...lista_tarefas.filter(x => x.id !== linha.id), ...(linha.dados.apagada ? [] : [linha])]; render(); },
+});
+const TELAS = { producao, tarefas, analise, contingencia, notificacoes, config };
 const atual = () => (TELAS[location.hash.slice(1)] ? location.hash.slice(1) : 'producao');
 
 async function render() {
   const nome = atual(), tela = $('#tela');
   const rolagem = $('.quadro', tela)?.scrollLeft || 0;
-  $$('.trilho nav a').forEach((a, i) => {
-    const ativo = a.hash === '#' + nome;
-    ativo ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
-    if (ativo) $('.indicador').style.transform = `translateY(${i * 44}px)`;
-  });
+  $$('.flutuante a, .sino').forEach(a => (a.hash === '#' + nome ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  const i = $$('.flutuante a').findIndex(a => a.hash === '#' + nome), marca = $('.indicador');
+  marca.hidden = i < 0;
+  if (i >= 0) marca.style.transform = `translateY(${i * 50}px)`;
   try { await TELAS[nome](tela); } catch (e) { falhou(e); }
   const q = $('.quadro', tela); if (q) q.scrollLeft = rolagem;
 }
 
 document.addEventListener('click', e => {
+  if (e.target.closest('.cartao a')) return;
   const alvo = e.target.closest('[data-nova], [data-ir], [data-conta], .cartao, tr[data-id]');
   if (!alvo || alvo.closest('#modal')) return;
   if (alvo.dataset.nova) return abrirCartao({ lista: alvo.dataset.nova, titulo: '', dados: {}, checklist: {} });
@@ -320,7 +365,7 @@ document.addEventListener('click', e => {
   if ('conta' in alvo.dataset) return abrirConta(contas.find(c => c.id === alvo.dataset.conta) || {});
   const c = cartoes.find(x => x.id === alvo.dataset.id); if (c) abrirCartao(c);
 });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr[data-id], tr[data-conta]')) e.target.click(); });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr[data-id], tr[data-conta], .cartao')) e.target.click(); });
 // aba escondida cancela a transição; a tela é redesenhada do mesmo jeito
 addEventListener('hashchange', () => (document.startViewTransition ? document.startViewTransition(render).ready.catch(() => {}) : render()));
 

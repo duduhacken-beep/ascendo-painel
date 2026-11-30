@@ -1,6 +1,6 @@
 // Tela de Análise. Recebe o contexto do app para não depender de variáveis globais.
-import { esc } from './regras.js?v=3';
-import { agrupar, codigo, cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js?v=3';
+import { esc, formaFunil } from './regras.js?v=5';
+import { agrupar, codigo, cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js?v=5';
 
 const filtro = { periodo: '7', moeda: 'BRL', produto: '', fonte: '', oferta: '' };
 const hojeMenos = n => new Date(Date.now() - n * 864e5).toLocaleDateString('sv-SE');
@@ -20,8 +20,17 @@ export function analise(tela, ctx) {
     ['Custos de produto', din(r.produto)], ['Despesas adicionais', din(r.despesas)], ['Taxas', din(r.taxas)], ['Imposto sobre vendas', din(r.impostoVenda)], ['Imposto Meta Ads', din(r.impostoMeta)], ['Imposto total', din(r.impostos)],
     ['Reembolso', pct(r.reembolso)], ['Chargeback', pct(r.chargeback)], ['Taxa de aprovação', pct(r.aprovacao)]];
   const cartao = ([n, v], i) => `<article class="bloco vidro" style="--i:${i}"><h3>${n}</h3><span class="numero">${v}</span></article>`;
-  const maior = Math.max(r.cliques, r.pedidos, r.vendas, 1);
   const funil = [['Cliques', r.cliques || null], ['Visitas na página', null], ['Pedidos no checkout', r.pedidos], ['Vendas aprovadas', r.vendas]];
+  const forma = formaFunil(funil.map(x => x[1]));
+  const taxa = base => pct(base ? r.vendas / base : null);
+  const grafico = `<article class="bloco vidro inteiro" style="--i:4"><h3>Funil de conversão</h3>
+    <div class="funil">
+      <svg viewBox="0 0 800 200" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="g-funil"><stop offset="0" stop-color="#d4141a"/><stop offset="1" stop-color="#7d0d11"/></linearGradient></defs>
+        <path class="brilho" d="${forma}"/><path d="${forma}" fill="url(#g-funil)"/></svg>
+      <ol>${funil.map(([n, v]) => `<li><b>${v == null ? '—' : v.toLocaleString('pt-BR')}</b><span>${n}</span></li>`).join('')}</ol>
+    </div>
+    <div class="taxas"><div><span>Clique para venda</span><b>${taxa(r.cliques)}</b></div><div><span>Pedido para venda</span><b>${taxa(r.pedidos)}</b></div></div>
+    <p class="vazio">Visitas na página ainda não são medidas: falta o script na página de venda.</p></article>`;
   const barras = (titulo, campo, i) => {
     const l = agrupar(f.vendas, campo).slice(0, 6);
     return `<article class="bloco vidro" style="--i:${i}"><h3>${titulo}</h3>${l.map(([k, v]) => `<div class="linha-barra"><span>${esc(k)}</span><b>${din(v)}</b><i class="barra" style="--p:${v / l[0][1] || 0}"><i></i></i></div>`).join('') || '<p class="vazio">Sem vendas no período.</p>'}</article>`;
@@ -43,7 +52,7 @@ export function analise(tela, ctx) {
     </div>
     <div class="numeros">
       ${blocos.slice(0, 4).map(cartao).join('')}
-      <article class="bloco vidro largo" style="--i:4"><h3>Funil de conversão</h3><div class="funil">${funil.map(([n, v], i) => `<div style="--w:${v == null ? 100 - i * 18 : Math.max(34, v / maior * 100)}%;--i:${i}">${n}: ${v ?? '—'}</div>`).join('')}</div></article>
+      ${grafico}
       ${blocos.slice(4).map((b, i) => cartao(b, i + 5)).join('')}
       ${barras('Vendas por produto', 'produto', 20)}${barras('Vendas por pagamento', 'pagamento', 21)}${barras('Vendas por fonte', 'utm_source', 22)}
     </div>
