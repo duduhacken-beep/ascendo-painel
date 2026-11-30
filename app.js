@@ -257,7 +257,7 @@ async function config(tela) {
     <p class="vazio">O que for guardado aqui vai para o servidor e não volta a aparecer na tela. A Cakto já pode enviar as vendas; a Meta e os números da Análise vêm na etapa do tracker.</p>
     <div class="integracoes">
       <article class="bloco vidro integracoes-meta"><h2>Meta Ads</h2><p>Token com permissão só de leitura (ads_read) e os IDs das contas de anúncio.</p>${segredo('meta_token', 'Token de acesso')}${segredo('meta_contas', 'IDs das contas (separados por vírgula)')}</article>
-      <article class="bloco vidro" style="--i:1"><h2>Cakto</h2><p>Cadastre este endereço como webhook na Cakto, copie a chave secreta que ela gerar e guarde abaixo.</p>
+      <article class="bloco vidro" style="--i:1"><h2>Cakto</h2><p>Cadastre este endereço como webhook na Cakto. A chave secreta digitada lá precisa ser a mesma guardada aqui.</p>
         <label>Endereço do webhook<input readonly value="${URL_WEBHOOK}" data-url></label><button type="button" class="btn" data-copiar style="justify-self:start">Copiar endereço</button>${segredo('cakto_webhook_secret', 'Chave secreta do webhook')}</article>
       <article class="bloco vidro" style="--i:2"><h2>Google, Kwai, TikTok e Taboola</h2><p>Ficam para depois. A primeira versão usa só a Meta.</p></article>
     </div>
