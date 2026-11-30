@@ -39,10 +39,46 @@ textarea { resize: vertical; min-height: 64px; }
 option { background: #17171a; }
 label { display: grid; gap: 4px; font-size: 12px; color: var(--suave); }
 
-.login { height: 100%; display: grid; place-items: center; padding: 20px; }
-.login form { width: min(360px, 100%); display: grid; gap: 14px; padding: 34px; border-radius: 28px; animation: surgir .7s var(--suavidade); }
-.login img { justify-self: start; }
+.login { height: 100%; display: grid; place-items: center; padding: 20px; position: relative; overflow: hidden; }
+.login form { position: relative; width: min(360px, 100%); display: grid; gap: 14px; padding: 34px; border-radius: 28px; animation: surgir .9s var(--suavidade) both; }
+/* a luz que percorre a borda do cartão */
+.login form::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; background: conic-gradient(from var(--giro), transparent 0 70%, var(--chama) 85%, var(--creme) 88%, transparent 94%); mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; pointer-events: none; animation: girar 5s linear infinite; }
+@property --giro { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes girar { to { --giro: 360deg; } }
+.login .grande { justify-self: start; width: 76px; height: 80px; }
+/* acende uma língua de cada vez e depois fica ardendo */
+.grande path { animation: acender .8s var(--mola) both, arder 1.9s ease-in-out 1.3s infinite alternate; }
+.grande .f1 { animation-delay: .15s, 1.2s; }
+.grande .f2 { animation-delay: .4s, 1.3s; }
+.grande .f3 { animation-delay: .65s, 1.5s; }
+@keyframes acender { from { opacity: 0; transform: translateY(60px) scale(.2, .1); } }
+.letra { display: inline-block; animation: subir .6s var(--mola) both; animation-delay: calc(.55s + var(--i) * 70ms); }
+@keyframes subir { from { opacity: 0; transform: translateY(24px); filter: blur(6px); } }
+.login form > p, .login form > label, .login form > button { animation: subir .6s var(--suavidade) both; animation-delay: 1.1s; }
+.login form > label:nth-of-type(1) { animation-delay: 1.22s; }
+.login form > label:nth-of-type(2) { animation-delay: 1.34s; }
+.login form > button { animation-delay: 1.46s; }
 .login p { margin: 0; color: var(--suave); }
+.brasas { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.brasas i { position: absolute; bottom: -10px; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: #ff7a45; box-shadow: 0 0 10px 2px var(--chama); opacity: 0; animation: brasa var(--t) linear var(--d) infinite; }
+@keyframes brasa { 10% { opacity: .9; } 70% { opacity: .35; } to { transform: translate(var(--v), -105vh) scale(.3); opacity: 0; } }
+
+/* entrada na plataforma: a chama acende, sobe e abre a tela de baixo para cima */
+.portal { position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 18px; cursor: pointer; background: radial-gradient(circle at 50% 62%, #3a0709, var(--tinta) 62%); animation: abrir-portal .75s cubic-bezier(.7, 0, .25, 1) 1.45s forwards; }
+.portal .grande { width: 150px; height: 158px; animation: decolar .8s cubic-bezier(.6, -.3, .8, .4) 1.25s forwards; }
+.portal strong { font: 700 34px "Bricolage Grotesque", sans-serif; letter-spacing: .28em; padding-left: .28em; animation: sumir .35s ease-in 1.35s forwards; }
+@keyframes decolar { to { transform: translateY(-75vh) scale(1.7); opacity: 0; } }
+@keyframes sumir { to { opacity: 0; transform: translateY(-20px); } }
+@keyframes abrir-portal { to { clip-path: inset(0 0 100% 0); } }
+/* `translate` (e não `transform`) para não brigar com o menu centralizado no celular */
+.entrando :is(.cabecalho, .flutuante, .topo, .subida, .coluna) { animation: chegar .7s var(--suavidade) both; animation-delay: 1.6s; }
+.entrando .flutuante { animation-delay: 1.7s; }
+.entrando .subida { animation-delay: 1.75s; }
+.entrando .coluna { animation-delay: 1.85s; }
+.entrando .coluna:nth-child(2) { animation-delay: 1.95s; }
+.entrando .coluna:nth-child(3) { animation-delay: 2.05s; }
+.entrando .coluna:nth-child(n+4) { animation-delay: 2.15s; }
+@keyframes chegar { from { opacity: 0; translate: 0 34px; } }
 .erro { color: var(--ruim) !important; min-height: 1.4em; }
 @keyframes surgir { from { opacity: 0; transform: translateY(18px) scale(.97); filter: blur(8px); } }
 

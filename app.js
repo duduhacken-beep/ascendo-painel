@@ -1,8 +1,9 @@
-import { db, URL_WEBHOOK } from './dados.js?v=5';
-import { analise as telaAnalise } from './analise.js?v=5';
-import { cpaDaOferta } from './tracker.js?v=5';
-import { tarefas as telaTarefas } from './tarefas.js?v=5';
-import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, enderecoLoja, esc, nomeEvento, paragrafos, urlSegura } from './regras.js?v=5';
+import { db, URL_WEBHOOK } from './dados.js?v=6';
+import { analise as telaAnalise } from './analise.js?v=6';
+import { cpaDaOferta } from './tracker.js?v=6';
+import { tarefas as telaTarefas } from './tarefas.js?v=6';
+import { abertura, prepararLogin } from './entrada.js?v=6';
+import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, enderecoLoja, esc, nomeEvento, paragrafos, urlSegura } from './regras.js?v=6';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -369,12 +370,13 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.ma
 // aba escondida cancela a transição; a tela é redesenhada do mesmo jeito
 addEventListener('hashchange', () => (document.startViewTransition ? document.startViewTransition(render).ready.catch(() => {}) : render()));
 
-async function iniciar() {
+async function iniciar(acabouDeEntrar) {
   const logado = await db.sessao();
   $('#login').hidden = !!logado; $('#app').hidden = !logado;
   if (!logado) return;
+  abertura(acabouDeEntrar);
   if (!(await db.ehMembro())) {
-    await db.sair(); $('#login').hidden = false; $('#app').hidden = true;
+    await db.sair(); $('.portal')?.remove(); $('#login').hidden = false; $('#app').hidden = true;
     $('.erro').textContent = 'Este usuário ainda não foi liberado no painel.'; return;
   }
   await carregar(); render();
@@ -390,8 +392,9 @@ async function iniciar() {
 $('#form-login').onsubmit = async e => {
   e.preventDefault();
   $('.erro').textContent = '';
-  try { await db.entrar(e.target.email.value, e.target.senha.value); await iniciar(); }
+  try { await db.entrar(e.target.email.value, e.target.senha.value); await iniciar(true); }
   catch { $('.erro').textContent = 'E-mail ou senha não conferem.'; }
 };
-$('#sair').onclick = async () => { await db.sair(); location.reload(); };
+$('#sair').onclick = async () => { await db.sair(); sessionStorage.removeItem('entrou'); location.reload(); };
+prepararLogin();
 iniciar().catch(falhou);

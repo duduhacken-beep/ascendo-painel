@@ -34,8 +34,9 @@ function demo() {
     contas: [{ id: 'c1', tipo: 'Conta de anúncio', nome: 'Conta de exemplo', status: 'pronta', responsavel: 'Eduardo' }],
   };
   let segredos = [];
+  let dentro = !location.search.includes('login'); // ?demo&login mostra a tela de entrada
   return {
-    async sessao() { return true; }, async entrar() {}, async sair() {}, async ehMembro() { return true; },
+    async sessao() { return dentro; }, async entrar() { dentro = true; }, async sair() {}, async ehMembro() { return true; },
     async listar(n) { return structuredClone(t[n]); },
     async salvar(n, l) { l = { ...l, id: l.id || crypto.randomUUID() }; const i = t[n].findIndex(x => x.id === l.id); i < 0 ? t[n].push(l) : (t[n][i] = l); return structuredClone(l); },
     async apagar(n, id) { t[n] = t[n].filter(x => x.id !== id); },
