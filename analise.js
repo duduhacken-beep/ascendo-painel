@@ -1,6 +1,6 @@
 // Tela de Análise. Recebe o contexto do app para não depender de variáveis globais.
-import { esc, formaFunil } from './regras.js?v=6';
-import { agrupar, codigo, cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js?v=6';
+import { esc, formaFunil } from './regras.js?v=8';
+import { agrupar, codigo, cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js?v=8';
 
 const filtro = { periodo: '7', moeda: 'BRL', produto: '', fonte: '', oferta: '' };
 const hojeMenos = n => new Date(Date.now() - n * 864e5).toLocaleDateString('sv-SE');

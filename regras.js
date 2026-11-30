@@ -58,6 +58,14 @@ export function formaFunil(valores) {
   return `M0 ${100 - p[0][1]}${curva(p, -1)}L${volta[0][0]} ${100 + volta[0][1]}${curva(volta, 1)}Z`;
 }
 
+// foto: endereço http(s) ou imagem enviada do computador (guardada dentro do cartão)
+export const fotoSegura = u => (/^data:image\/(jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(String(u).trim()) ? String(u).trim() : urlSegura(u));
+export const listaFotos = texto => String(texto ?? '').split('\n').map(fotoSegura).filter(Boolean);
+
+// de Prontas em diante o cartão mostra o nosso produto; a oferta minerada vira referência
+export const ehNosso = lista => ['prontas', 'teste', 'escalaveis'].includes(lista);
+export const temNosso = d => !!(d.nosso_nome || d.nosso_fotos || d.nosso_pagina);
+
 export const CHECKLISTS = {
   modelagem: ['Página de venda analisada (estrutura, promessa, preço, garantia)', 'Funil (order bumps, upsell, checkout)', 'Criativos de referência salvos', 'Mercado, país e idioma escolhidos', 'Público', 'O que a nossa versão terá de diferente', 'Responsável e prazo'],
   criacao: ['Nome e promessa da oferta', 'Produto principal (o entregável)', 'Order bumps e upsell', 'Página de venda', 'Checkout e gateway', 'Criativos: vídeos e imagens (mínimo de 10)', 'Tradução e adaptação para cada idioma', 'Pixel e rastreamento', 'Responsável e prazo'],

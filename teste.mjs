@@ -1,6 +1,6 @@
 // node teste.mjs
 import assert from 'node:assert/strict';
-import { alertas, cpaMaximo, criterios, enderecoLoja, esc, formaFunil, paragrafos, urlSegura } from './regras.js';
+import { alertas, cpaMaximo, criterios, enderecoLoja, esc, formaFunil, listaFotos, paragrafos, urlSegura } from './regras.js';
 import { cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js';
 
 assert.deepEqual(cpaMaximo(9.9, 'EUA'), { valor: 8.71, moeda: 'US$' });
@@ -22,6 +22,7 @@ assert.equal(enderecoLoja('en.exemplo.com + páginas *.netlify.app').url, 'https
 assert.equal(enderecoLoja('https://www.exemplo.com/').texto, 'exemplo.com');
 assert.equal(enderecoLoja('não visto'), null);
 assert.ok(!/NaN|undefined|null/.test(formaFunil([null, null, 0, 0]) + formaFunil([100, null, 10, 2])));
+assert.deepEqual(listaFotos('data:image/jpeg;base64,AA==\r\nhttps://a.com/1.png\njavascript:x\ndata:text/html;base64,AA=='), ['data:image/jpeg;base64,AA==', 'https://a.com/1.png']);
 assert.deepEqual(alertas([], [{ status: 'pronta' }], hoje), []);
 assert.equal(alertas([{ id: '1', lista: 'teste', titulo: 'X', dados: { inicio_teste: '2026-11-20', corte_dias: '7' } }], [{ status: 'bloqueada', nome: 'C' }], hoje).length, 3);
 const v = (status, valor, extra = {}) => ({ status, valor, taxas: 1, moeda: 'BRL', recebido_em: '2026-11-30T10:00:00Z', utm_campaign: 'abcdefgh', ...extra });

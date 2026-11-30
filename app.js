@@ -1,9 +1,9 @@
-import { db, URL_WEBHOOK } from './dados.js?v=6';
-import { analise as telaAnalise } from './analise.js?v=6';
-import { cpaDaOferta } from './tracker.js?v=6';
-import { tarefas as telaTarefas } from './tarefas.js?v=6';
-import { abertura, prepararLogin } from './entrada.js?v=6';
-import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, enderecoLoja, esc, nomeEvento, paragrafos, urlSegura } from './regras.js?v=6';
+import { db, URL_WEBHOOK } from './dados.js?v=8';
+import { analise as telaAnalise } from './analise.js?v=8';
+import { cpaDaOferta } from './tracker.js?v=8';
+import { tarefas as telaTarefas } from './tarefas.js?v=8';
+import { abertura, prepararLogin } from './entrada.js?v=8';
+import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=8';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -48,20 +48,25 @@ const opcoes = (nome, rotulo, v, lista) => `<label>${rotulo}<select name="${nome
 const feitos = (c, fase) => CHECKLISTS[fase].filter((_, i) => c.checklist?.[fase]?.[i]?.feito).length;
 
 function cartaoHTML(c) {
-  const d = c.dados || {}, img = urlSegura((d.imagens || '').split('\n')[0] || '');
-  const selos = criterios(d).map(k => `<span class="selo ${k.ok === true ? 'bom' : k.ok === false ? 'ruim' : ''}">${esc(k.nome)}</span>`).join('');
+  const d = c.dados || {}, nosso = ehNosso(c.lista);
+  const img = listaFotos(nosso ? d.nosso_fotos : d.imagens)[0];
+  const preco = d.ticket ? `<span class="selo">${d.pais === 'Brasil' ? 'R$' : 'US$'} ${esc(d.ticket)}${d.pais ? ' · ' + esc(d.pais) : ''}</span>` : '';
+  const selos = nosso
+    ? (temNosso(d) ? preco : '<span class="selo alerta">Falta cadastrar o nosso produto</span>')
+    : criterios(d).map(k => `<span class="selo ${k.ok === true ? 'bom' : k.ok === false ? 'ruim' : ''}">${esc(k.nome)}</span>`).join('');
   const lista = CHECKLISTS[c.lista], n = lista ? feitos(c, c.lista) : 0;
-  const loja = enderecoLoja(d.dominio);
+  const loja = enderecoLoja(nosso ? d.nosso_pagina : d.dominio);
+  const titulo = (nosso && d.nosso_nome) || c.titulo;
   return `<div class="cartao" role="button" tabindex="0" data-id="${esc(c.id)}">
     ${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sem-capa">Sem foto ainda</span>'}
-    <h3>${esc(c.titulo)}</h3>
+    <h3>${esc(titulo)}</h3>
     ${loja ? `<a class="endereco" href="${esc(loja.url)}" target="_blank" rel="noopener noreferrer">${esc(loja.texto)} ↗</a>` : ''}
     <span class="selos">${selos}${c.motivo && ['descartadas', 'rejeitadas'].includes(c.lista) ? `<span class="selo alerta">${esc(c.motivo)}</span>` : ''}</span>
     ${lista ? `<span class="meta">${n} de ${lista.length} feitos</span><span class="barra" style="--p:${n / lista.length}"><i></i></span>` : ''}
   </div>`;
 }
 
-const daLista = id => cartoes.filter(c => c.lista === id && (!busca || JSON.stringify([c.titulo, c.dados]).toLowerCase().includes(busca))).sort((a, b) => a.posicao - b.posicao);
+const daLista = id => cartoes.filter(c => c.lista === id && (!busca || JSON.stringify([c.titulo, { ...c.dados, nosso_fotos: '', layout: '' }]).toLowerCase().includes(busca))).sort((a, b) => a.posicao - b.posicao);
 
 function producao(tela) {
   const total = cartoes.filter(c => c.lista === 'mineracao').length;
@@ -111,7 +116,7 @@ async function soltou(ev) {
 function fatos(c) {
   const d = c.dados || {};
   const [, nome, sub] = c.titulo.match(/^(.*?)\s*(?:\((.*)\))?$/s);
-  const fotos = (d.imagens || '').split('\n').map(urlSegura).filter(Boolean);
+  const fotos = listaFotos(d.imagens);
   const endereco = enderecoLoja(d.dominio), loja = endereco?.url;
   const rotulo = u => { const x = new URL(u); const fim = x.pathname.split('/').filter(Boolean).pop(); const t = (fim || x.hostname.replace('www.', '')).replace(/[-_]+/g, ' '); return t.length > 34 ? t.slice(0, 33).trimEnd() + '…' : t; };
   const link = (u, t, classe = '') => u ? `<a class="btn ${classe}" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(u)}">${esc(t)} ↗</a>` : '';
@@ -120,17 +125,67 @@ function fatos(c) {
   const numero = (v, r) => (v === '' || v == null ? '' : `<div><b>${esc(v)}</b><span>${esc(r)}</span></div>`);
   const bloco = (t, texto, classe = '') => texto?.trim() ? `<section class="${classe}"><h3>${t}</h3>${paragrafos(texto)}</section>` : '';
   const ficha = [['Loja', loja && `<a href="${esc(loja)}" target="_blank" rel="noopener noreferrer">${esc(endereco.texto)}</a>`], ['Países', esc(d.paises)], ['Língua', esc(d.idioma)], ['Onde anuncia', esc(d.plataformas)]].filter(x => x[1]);
-  return {
-    aside: `<aside>
-      ${fotos.length ? `<img class="hero" src="${esc(fotos[0])}" alt="Foto do produto" referrerpolicy="no-referrer">` : '<div class="sem-foto">Sem foto do produto ainda</div>'}
-      ${fotos.length > 1 ? `<div class="minis">${fotos.map((u, i) => `<button type="button" data-foto="${esc(u)}" aria-label="Ver foto ${i + 1}"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`).join('')}</div>` : ''}
-      <div class="links">${link(loja, 'Abrir a loja', 'primario')}${link(urlSegura(d.biblioteca || ''), 'Ver anúncios')}${link(urlSegura(d.instagram || ''), 'Instagram')}${link(urlSegura(d.drive || ''), 'Drive')}${outros.map(u => link(u, rotulo(u))).join('')}</div>
-    </aside>`,
-    topo: `<div class="cabeca"><div><h2>${esc(nome || c.titulo)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div><button type="button" class="btn quieto" data-fechar>Fechar</button></div>
-      <div class="destaques">${numero(d.preco_usd && 'US$ ' + String(d.preco_usd).replace('.', ','), 'preço')}${numero(d.anuncios, 'anúncios ativos')}${numero(dias, data ? 'dias no ar, desde ' + data : 'dias no ar')}${numero(d.anunciantes, Number(d.anunciantes) === 1 ? 'anunciante' : 'anunciantes')}</div>
+  const galeria = (lista, vazio) => `${lista.length ? `<img class="hero" src="${esc(lista[0])}" alt="Foto do produto" referrerpolicy="no-referrer">` : `<div class="sem-foto">${vazio}</div>`}
+      ${lista.length > 1 ? `<div class="minis">${lista.map((u, i) => `<button type="button" data-foto="${esc(u)}" aria-label="Ver foto ${i + 1}"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`).join('')}</div>` : ''}`;
+  const cabeca = (titulo, texto) => `<div class="cabeca"><div><h2>${esc(titulo)}</h2>${texto ? `<p>${esc(texto)}</p>` : ''}</div><button type="button" class="btn quieto" data-fechar>Fechar</button></div>`;
+  const links = `${link(loja, 'Abrir a loja', ehNosso(c.lista) ? '' : 'primario')}${link(urlSegura(d.biblioteca || ''), 'Ver anúncios')}${link(urlSegura(d.instagram || ''), 'Instagram')}${outros.map(u => link(u, rotulo(u))).join('')}`;
+  const analise = `<div class="destaques">${numero(d.preco_usd && 'US$ ' + String(d.preco_usd).replace('.', ','), 'preço')}${numero(d.anuncios, 'anúncios ativos')}${numero(dias, data ? 'dias no ar, desde ' + data : 'dias no ar')}${numero(d.anunciantes, Number(d.anunciantes) === 1 ? 'anunciante' : 'anunciantes')}</div>
       ${bloco('Dá para modelar?', d.modelavel, 'veredito')}${bloco('O que vende', d.analise)}${bloco('Variações e concorrentes', d.variacoes)}
-      ${ficha.length ? `<dl>${ficha.map(([t, v]) => `<dt>${t}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}`,
+      ${ficha.length ? `<dl>${ficha.map(([t, v]) => `<dt>${t}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}`;
+  const drive = link(urlSegura(d.drive || ''), 'Drive');
+  if (!ehNosso(c.lista)) return {
+    aside: `<aside>${galeria(fotos, 'Sem foto do produto ainda')}<div class="links">${links}${drive}</div></aside>`,
+    topo: cabeca(nome || c.titulo, sub) + analise,
   };
+  const preco = d.ticket ? `${d.pais === 'Brasil' ? 'R$' : 'US$'} ${String(d.ticket).replace('.', ',')}` : '';
+  return {
+    aside: `<aside>${galeria(listaFotos(d.nosso_fotos), 'Sem foto do nosso produto')}<div class="links">${link(urlSegura(d.nosso_pagina || ''), 'Nossa página', 'primario')}${link(urlSegura(d.nosso_checkout || ''), 'Checkout')}${drive}</div></aside>`,
+    topo: `${cabeca(d.nosso_nome || c.titulo, [preco, d.pais].filter(Boolean).join(' · '))}
+      ${temNosso(d) ? '' : '<p class="selo alerta">Falta cadastrar o nosso produto</p>'}
+      <details class="referencia"><summary>Oferta de referência: ${esc(nome || c.titulo)}</summary>
+        <div>${fotos.length ? `<img src="${esc(fotos[0])}" alt="Foto da oferta de referência" referrerpolicy="no-referrer">` : ''}<div class="links">${links}</div>${analise}</div></details>`,
+  };
+}
+
+// bloco do nosso produto: preço e país são os do bloco de CPA, logo abaixo
+const nossoHTML = d => `<fieldset data-nosso><legend>Nosso produto</legend>
+  ${campo('nosso_nome', 'Nome do produto', d.nosso_nome)}
+  <div class="grade">${campo('nosso_pagina', 'Link da página de venda', d.nosso_pagina, 'type="url" placeholder="https://"')}${campo('nosso_checkout', 'Link do checkout', d.nosso_checkout, 'type="url" placeholder="https://"')}</div>
+  <label>Fotos do nosso produto (até 4)<input type="file" accept="image/*" multiple data-enviar></label>
+  <textarea name="nosso_fotos" hidden>${esc(d.nosso_fotos)}</textarea><div class="envios"></div></fieldset>`;
+
+// ponytail: a foto é reduzida e guardada dentro do cartão (até 4, ~100 KB cada), sem precisar de armazenamento
+// de arquivos. Se o quadro ficar lento com muitas ofertas, mover para o Storage do Supabase.
+async function reduzir(arquivo) {
+  const img = await createImageBitmap(arquivo), escala = Math.min(1, 900 / Math.max(img.width, img.height));
+  const tela = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * escala), height: Math.round(img.height * escala) });
+  const x = tela.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, tela.width, tela.height);
+  x.drawImage(img, 0, 0, tela.width, tela.height);
+  return tela.toDataURL('image/jpeg', .82);
+}
+
+function fotosNossas(form) {
+  const campoFotos = form.nosso_fotos, caixa = $('.envios', form), entrada = $('[data-enviar]', form);
+  const mostrar = () => (caixa.innerHTML = listaFotos(campoFotos.value).map((u, i) => `<figure><img src="${esc(u)}" alt="Nossa foto ${i + 1}"><button type="button" data-tirar="${i}" aria-label="Tirar a foto ${i + 1}">×</button></figure>`).join(''));
+  caixa.onclick = e => {
+    const b = e.target.closest('[data-tirar]');
+    if (!b) return;
+    campoFotos.value = listaFotos(campoFotos.value).filter((_, i) => i !== +b.dataset.tirar).join('\n');
+    mostrar();
+  };
+  entrada.onchange = async () => {
+    const fotos = listaFotos(campoFotos.value), novas = [...entrada.files];
+    entrada.value = '';
+    if (fotos.length + novas.length > 4) avisar('No máximo 4 fotos');
+    try {
+      for (const f of novas.slice(0, 4 - fotos.length)) fotos.push(await reduzir(f));
+    } catch { avisar('Não consegui ler essa imagem'); }
+    campoFotos.value = fotos.join('\n');
+    mostrar();
+    avisar('Salve a oferta para guardar as fotos');
+  };
+  mostrar();
 }
 
 function abrirCartao(c) {
@@ -168,7 +223,8 @@ function abrirCartao(c) {
 
   m.classList.toggle('ficha', !!v);
   m.innerHTML = `<form method="dialog">
-    ${v ? `<div class="colunas">${v.aside}<div class="corpo">${v.topo}${lista}` : digitar()}
+    ${v ? `<div class="colunas">${v.aside}<div class="corpo">${v.topo}${lista}<div data-drive>${campo('drive', 'Link da pasta no Drive', d.drive, 'type="url" placeholder="https://drive.google.com/…"')}</div>` : digitar()}
+    ${v ? nossoHTML(d) : ''}
     <fieldset ${v && !d.pais && !d.ticket && !['modelagem', 'criacao', 'prontas', 'teste', 'escalaveis'].includes(c.lista) ? 'hidden' : ''}><legend>Preço e CPA máximo</legend><div class="grade">
       ${opcoes('pais', 'País de venda', d.pais, [['', 'Definir na Modelagem'], ...PAISES.map(p => [p, p])])}
       ${campo('ticket', 'Ticket (R$ no Brasil, US$ fora)', d.ticket, 'type="number" step="0.01" min="0"')}
@@ -182,7 +238,7 @@ function abrirCartao(c) {
       ${opcoes('conta', 'Conta usada', d.conta, [['', 'Nenhuma'], ...contas.map(x => [x.id, x.nome])])}${campo('inicio_teste', 'Início do teste', d.inicio_teste, 'type="date"')}
       ${campo('corte_gasto', 'Gastar até X sem venda', d.corte_gasto, 'type="number" step="0.01"')}${campo('corte_dias', 'Avaliar após N dias', d.corte_dias, 'type="number"')}
     </div></fieldset>` : ''}
-    <fieldset><legend>Observações</legend>${area('obs', 'Notas livres', d.obs)}${v ? campo('drive', 'Pasta no Drive', d.drive, 'type="url"') : ''}</fieldset>
+    <fieldset><legend>Observações</legend>${area('obs', 'Notas livres', d.obs)}</fieldset>
     ${v ? '</div></div>' : ''}
     <footer>${c.id ? '<button type="button" class="btn quieto perigo" data-apagar>Apagar</button>' : ''}<button class="btn primario" value="salvar">Salvar oferta</button></footer>
   </form>`;
@@ -191,6 +247,17 @@ function abrirCartao(c) {
   const motivo = () => (form.motivo.parentElement.hidden = !['descartadas', 'rejeitadas'].includes(form.lista.value));
   form.lista.addEventListener('change', motivo);
   motivo();
+  // o link do Drive aparece da Modelagem em diante (e continua se a oferta já passou por lá)
+  const drive = $('[data-drive]', m);
+  const mostrarDrive = () => (drive.hidden = !(d.drive || c.checklist?.modelagem?.length || ['modelagem', 'criacao', 'prontas', 'teste', 'escalaveis'].includes(form.lista.value)));
+  if (drive) { form.lista.addEventListener('change', mostrarDrive); mostrarDrive(); }
+  const nosso = $('[data-nosso]', m);
+  if (nosso) {
+    const mostrarNosso = () => (nosso.hidden = !(temNosso(d) || form.lista.value === 'criacao' || ehNosso(form.lista.value)));
+    form.lista.addEventListener('change', mostrarNosso);
+    mostrarNosso();
+    fotosNossas(form);
+  }
   $$('[data-foto]', m).forEach(b => (b.onclick = () => ($('.hero', m).src = b.dataset.foto)));
   const calcular = () => {
     const pais = form.pais.value, r = cpaMaximo(form.ticket.value, pais);

@@ -275,6 +275,15 @@ tbody tr:hover { background: var(--vidro2); }
   .corpo dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 
+.envios { display: flex; flex-wrap: wrap; gap: 8px; }
+.envios figure { position: relative; margin: 0; width: 92px; height: 92px; }
+.envios img { width: 100%; height: 100%; object-fit: contain; background: #fff; border-radius: 10px; }
+.envios button { position: absolute; top: -6px; right: -6px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: var(--chama); color: #fff; cursor: pointer; font-size: 16px; line-height: 1; }
+.corpo > .selo { justify-self: start; margin: 0; }
+.referencia { border: 1px solid var(--linha); border-radius: 16px; padding: 12px 14px; }
+.referencia > div { display: grid; gap: 16px; }
+.referencia > div > img { width: 160px; border-radius: 12px; background: #fff; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
