@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { alertas, cpaMaximo, criterios, enderecoLoja, esc, formaFunil, listaFotos, paragrafos, urlSegura } from './regras.js';
 import { cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js';
+import { totalMensal } from './despesas.js';
 
 assert.deepEqual(cpaMaximo(9.9, 'EUA'), { valor: 8.71, moeda: 'US$' });
 assert.deepEqual(cpaMaximo(9.9, 'Equador'), { valor: 7.77, moeda: 'US$' });
@@ -40,4 +41,7 @@ assert.equal(resumo([], []).roas, null);
 assert.equal(cpaDaOferta(card, f.vendas, f.gastos).acima, false);
 assert.equal(cpaDaOferta(card, [v('paid', 31)], [{ dia: '2026-11-30', tipo: 'anuncio', valor: 40, moeda: 'BRL', oferta_id: card.id }]).acima, true);
 assert.equal(linkUTM('https://exemplo.com/p?a=1', card), 'https://exemplo.com/p?a=1&utm_source=meta&utm_medium={{adset.name}}&utm_campaign=abcdefgh&utm_content={{ad.name}}');
+const fixas = [{ valor: '30', moeda: 'BRL', ciclo: 'mensal' }, { valor: '120', moeda: 'BRL', ciclo: 'anual' }, { valor: '99', moeda: 'BRL', ciclo: 'mensal', inativa: 'sim' }, { valor: '7', moeda: 'USD', ciclo: 'mensal' }];
+assert.equal(totalMensal(fixas, 'BRL'), 40);
+assert.equal(totalMensal(fixas, 'USD'), 7);
 console.log('ok');

@@ -1,9 +1,10 @@
-import { db, URL_WEBHOOK } from './dados.js?v=8';
-import { analise as telaAnalise } from './analise.js?v=8';
-import { cpaDaOferta } from './tracker.js?v=8';
-import { tarefas as telaTarefas } from './tarefas.js?v=8';
-import { abertura, prepararLogin } from './entrada.js?v=8';
-import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=8';
+import { db, URL_WEBHOOK } from './dados.js?v=9';
+import { analise as telaAnalise } from './analise.js?v=9';
+import { cpaDaOferta } from './tracker.js?v=9';
+import { tarefas as telaTarefas } from './tarefas.js?v=9';
+import { despesas as telaDespesas } from './despesas.js?v=9';
+import { abertura, prepararLogin } from './entrada.js?v=9';
+import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=9';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -15,7 +16,7 @@ const NOME = Object.fromEntries(LISTAS);
 const STATUS = { aquecendo: 'Aquecendo', pronta: 'Pronta', em_uso: 'Em uso', restrita: 'Restrita', bloqueada: 'Bloqueada' };
 const TIPOS = ['BM', 'Conta de anúncio', 'Página', 'Perfil', 'Pixel', 'Domínio'];
 
-let cartoes = [], contas = [], vendas = [], gastos = [], impostos = {}, lista_tarefas = [], busca = '';
+let cartoes = [], contas = [], vendas = [], gastos = [], impostos = {}, lista_tarefas = [], lista_despesas = [], busca = '';
 // o que cada um já viu fica no próprio navegador
 const visto = () => localStorage.getItem('avisos_vistos') || '';
 const novas = () => vendas.filter(v => v.recebido_em > visto());
@@ -36,6 +37,7 @@ async function carregar() {
   [cartoes, contas, vendas, gastos, config] = await Promise.all([db.listar('cartoes'), db.listar('contas'), db.ultimasVendas(), db.listar('gastos'), db.listar('config')]);
   impostos = config.find(c => c.id === 'impostos')?.dados || {};
   lista_tarefas = config.filter(c => c.id.startsWith('tarefa:') && !c.dados.apagada);
+  lista_despesas = config.filter(c => c.id.startsWith('despesa:') && !c.dados.apagada);
   contarNovas();
 }
 
@@ -410,7 +412,11 @@ const tarefas = tela => telaTarefas(tela, {
   lista: lista_tarefas, db, avisar, falhou,
   salvou: linha => { lista_tarefas = [...lista_tarefas.filter(x => x.id !== linha.id), ...(linha.dados.apagada ? [] : [linha])]; render(); },
 });
-const TELAS = { producao, tarefas, analise, contingencia, notificacoes, config };
+const despesas = tela => telaDespesas(tela, {
+  lista: lista_despesas, db, avisar, falhou,
+  salvou: linha => { lista_despesas = [...lista_despesas.filter(x => x.id !== linha.id), ...(linha.dados.apagada ? [] : [linha])]; render(); },
+});
+const TELAS = { producao, tarefas, despesas, analise, contingencia, notificacoes, config };
 const atual = () => (TELAS[location.hash.slice(1)] ? location.hash.slice(1) : 'producao');
 
 async function render() {

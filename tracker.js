@@ -1,5 +1,5 @@
 // Contas do tracker (puras, testadas em teste.mjs). Uma moeda por vez: BRL e USD não se somam.
-import { cpaMaximo } from './regras.js?v=8';
+import { cpaMaximo } from './regras.js?v=9';
 
 export const codigo = c => String(c.id).slice(0, 8);
 const diaDe = v => String(v.criado_em || v.recebido_em || v.dia || '').slice(0, 10);
