@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>ASCENDO | Painel</title>
+<link rel="icon" href="logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- fundo: as três curvas da chama, em deriva lenta atrás do vidro -->
+<svg class="chamas" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <path class="c1" d="M-80 780 C260 720 340 420 700 380 C1040 342 1180 220 1230 -60 C1330 260 1130 470 820 540 C500 612 330 720 -80 780Z"/>
+  <path class="c2" d="M120 960 C300 660 640 690 900 560 C1150 436 1330 330 1380 140 C1520 430 1280 640 1000 690 C690 746 420 770 120 960Z"/>
+  <path class="c3" d="M520 980 C640 800 880 810 1100 720 C1270 650 1400 560 1500 420 C1500 690 1290 790 1060 820 C830 850 660 890 520 980Z"/>
+</svg>
+
+<main id="login" class="login" hidden>
+  <form id="form-login" class="vidro">
+    <img src="logo.svg" alt="" width="64" height="67">
+    <h1>ASCENDO</h1>
+    <p>Entre para abrir a operação.</p>
+    <label>E-mail<input type="email" name="email" autocomplete="username" required></label>
+    <label>Senha<input type="password" name="senha" autocomplete="current-password" required></label>
+    <button class="btn primario">Entrar</button>
+    <p class="erro" role="alert"></p>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <aside class="trilho vidro">
+    <a class="marca" href="#producao"><img src="logo.svg" alt="" width="30" height="32"><span>ASCENDO</span></a>
+    <nav>
+      <span class="indicador" aria-hidden="true"></span>
+      <a href="#producao">Produção</a>
+      <a href="#analise">Análise</a>
+      <a href="#contingencia">Contingência</a>
+      <a href="#config">Configurações</a>
+    </nav>
+    <button id="sair" class="btn quieto">Sair</button>
+  </aside>
+  <section id="tela" class="tela"></section>
+</div>
+
+<dialog id="modal" class="modal vidro"></dialog>
+<div id="aviso" class="aviso vidro" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

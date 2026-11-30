@@ -1,0 +1,46 @@
+// Chave publicável: pode ficar no site. O acesso é barrado no banco (RLS + tabela membros).
+const URL_SB = 'https://dbtfrsmsvzvpxiwqlsli.supabase.co';
+const CHAVE = 'sb_publishable_jzOCEfyE4Zbx4SdyJVF1VQ_gD0jCcvi';
+
+const erro = r => { if (r.error) throw r.error; return r.data; };
+
+function banco() {
+  const sb = window.supabase.createClient(URL_SB, CHAVE);
+  return {
+    async sessao() { return (await sb.auth.getSession()).data.session; },
+    async entrar(email, password) { erro(await sb.auth.signInWithPassword({ email, password })); },
+    async sair() { await sb.auth.signOut(); },
+    async ehMembro() { return erro(await sb.from('membros').select('user_id').limit(1)).length > 0; },
+    async listar(tabela) { return erro(await sb.from(tabela).select('*')); },
+    async salvar(tabela, linha) { return erro(await sb.from(tabela).upsert({ ...linha, atualizado_em: new Date().toISOString() }).select().single()); },
+    async apagar(tabela, id) { erro(await sb.from(tabela).delete().eq('id', id)); },
+    async segredos() { return erro(await sb.rpc('status_segredos')); },
+    async salvarSegredo(p_nome, p_valor) { erro(await sb.rpc('salvar_segredo', { p_nome, p_valor })); },
+    aoMudar(fn) { sb.channel('painel').on('postgres_changes', { event: '*', schema: 'public' }, fn).subscribe(); },
+  };
+}
+
+// ?demo só em localhost: dados em memória, para ver o painel sem conta
+function demo() {
+  const dias = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  const t = {
+    cartoes: [
+      { id: '1', lista: 'mineracao', posicao: 1, titulo: 'Oferta de exemplo A', dados: { dominio: 'exemplo-a.com', anuncios: 34, desde: dias(62), preco_usd: 9.9, anunciantes: 5, idioma: 'inglês', paises: 'EUA' }, checklist: {} },
+      { id: '2', lista: 'mineracao', posicao: 2, titulo: 'Oferta de exemplo B', dados: { dominio: 'exemplo-b.com', anuncios: 8, desde: dias(40) }, checklist: {} },
+      { id: '3', lista: 'modelagem', posicao: 1, titulo: 'Oferta de exemplo C', dados: { pais: 'EUA', ticket: 9.9, anuncios: 22, desde: dias(90), preco_usd: 9.9 }, checklist: { modelagem: [{ feito: true, desc: 'texto de exemplo' }, { feito: true }] } },
+    ],
+    contas: [{ id: 'c1', tipo: 'Conta de anúncio', nome: 'Conta de exemplo', status: 'pronta', responsavel: 'Eduardo' }],
+  };
+  let segredos = [];
+  return {
+    async sessao() { return true; }, async entrar() {}, async sair() {}, async ehMembro() { return true; },
+    async listar(n) { return structuredClone(t[n]); },
+    async salvar(n, l) { l = { ...l, id: l.id || crypto.randomUUID() }; const i = t[n].findIndex(x => x.id === l.id); i < 0 ? t[n].push(l) : (t[n][i] = l); return structuredClone(l); },
+    async apagar(n, id) { t[n] = t[n].filter(x => x.id !== id); },
+    async segredos() { return segredos; },
+    async salvarSegredo(nome, v) { segredos = segredos.filter(s => s.nome !== nome); if (v) segredos.push({ nome, atualizado_em: new Date().toISOString() }); },
+    aoMudar() {},
+  };
+}
+
+export const db = ['localhost', '127.0.0.1'].includes(location.hostname) && location.search.includes('demo') ? demo() : banco();
