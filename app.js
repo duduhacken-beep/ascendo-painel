@@ -1,5 +1,5 @@
 import { db, URL_WEBHOOK } from './dados.js';
-import { CHECKLISTS, PAISES, cpaMaximo, criterios, esc, urlSegura } from './regras.js';
+import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, esc, nomeEvento, urlSegura } from './regras.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -11,7 +11,14 @@ const NOME = Object.fromEntries(LISTAS);
 const STATUS = { aquecendo: 'Aquecendo', pronta: 'Pronta', em_uso: 'Em uso', restrita: 'Restrita', bloqueada: 'Bloqueada' };
 const TIPOS = ['BM', 'Conta de anúncio', 'Página', 'Perfil', 'Pixel', 'Domínio'];
 
-let cartoes = [], contas = [], busca = '';
+let cartoes = [], contas = [], vendas = [], busca = '';
+// o que cada um já viu fica no próprio navegador
+const visto = () => localStorage.getItem('avisos_vistos') || '';
+const novas = () => vendas.filter(v => v.recebido_em > visto());
+function contarNovas() {
+  const n = novas().length, s = $('#selo-novas');
+  s.hidden = !n; s.textContent = n > 99 ? '99+' : n;
+}
 
 function avisar(msg) {
   const a = $('#aviso');
@@ -20,7 +27,7 @@ function avisar(msg) {
 }
 const falhou = e => { console.error(e); avisar('Não salvou: ' + (e.message || 'erro desconhecido')); };
 
-async function carregar() { [cartoes, contas] = await Promise.all([db.listar('cartoes'), db.listar('contas')]); }
+async function carregar() { [cartoes, contas, vendas] = await Promise.all([db.listar('cartoes'), db.listar('contas'), db.ultimasVendas()]); contarNovas(); }
 
 /* ---------- campos ---------- */
 const campo = (nome, rotulo, v, extra = '') => `<label>${rotulo}<input name="${nome}" value="${esc(v)}" ${extra}></label>`;
@@ -246,10 +253,27 @@ function abrirConta(c) {
   m.showModal();
 }
 
+/* ---------- Notificações ---------- */
+function notificacoes(tela) {
+  const a = alertas(cartoes, contas), antes = visto();
+  const quando = d => new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  tela.innerHTML = `
+    <div class="topo"><h1>Notificações</h1></div>
+    <h2>Precisa de atenção</h2>
+    <div class="lista-avisos">${a.map((x, i) => x.cartao
+      ? `<button type="button" class="cartao-aviso vidro" data-abrir="${esc(x.cartao)}" style="--i:${i}"><span class="selo alerta">Alerta</span>${esc(x.texto)}</button>`
+      : `<a class="vidro" href="#${x.ir}" style="--i:${i}"><span class="selo alerta">Alerta</span>${esc(x.texto)}</a>`).join('') || '<p class="vazio">Nada pendente agora.</p>'}</div>
+    <h2>Vendas e pagamentos</h2>
+    <div class="lista-avisos">${vendas.map((v, i) => { const [nome, cor] = nomeEvento(v.evento); return `<div class="vidro ${v.recebido_em > antes ? 'nova' : ''}" style="--i:${Math.min(i, 12)}">
+      <span class="selo ${cor}">${esc(nome)}</span><span>${esc(v.produto || 'Produto não informado')}</span><b>${esc(v.moeda)} ${esc(v.valor)}</b>${v.utm_campaign ? `<span class="selo">${esc(v.utm_campaign)}</span>` : ''}<time>${quando(v.recebido_em)}</time></div>`; }).join('') || '<p class="vazio">Nenhum aviso da Cakto ainda.</p>'}</div>`;
+  $$('[data-abrir]', tela).forEach(b => (b.onclick = () => { const c = cartoes.find(x => x.id === b.dataset.abrir); if (c) abrirCartao(c); }));
+  if (vendas[0]) localStorage.setItem('avisos_vistos', vendas[0].recebido_em);
+  contarNovas();
+}
+
 /* ---------- Configurações ---------- */
 async function config(tela) {
   const salvos = Object.fromEntries((await db.segredos()).map(s => [s.nome, s.atualizado_em]));
-  const vendas = await db.ultimasVendas();
   const estado = n => salvos[n] ? `<span class="selo bom">Guardado em ${new Date(salvos[n]).toLocaleDateString('pt-BR')}</span>` : '<span class="selo">Não informado</span>';
   const segredo = (n, rotulo) => `<form data-segredo="${n}"><label>${rotulo}<input type="password" name="v" autocomplete="off" placeholder="${salvos[n] ? 'Cole um novo para trocar' : 'Cole aqui'}"></label>${estado(n)}<button class="btn">Guardar</button></form>`;
   tela.innerHTML = `
@@ -263,7 +287,7 @@ async function config(tela) {
     </div>
     <h2>Últimos avisos recebidos da Cakto</h2>
     <div class="tabela vidro"><table><thead><tr><th>Recebido</th><th>Evento</th><th>Produto</th><th>Valor</th><th>utm_source</th><th>utm_campaign</th><th>utm_content</th></tr></thead><tbody>
-      ${vendas.map(v => `<tr><td>${new Date(v.recebido_em).toLocaleString('pt-BR')}</td><td>${esc(v.evento)}</td><td>${esc(v.produto)}</td><td>${esc(v.moeda)} ${esc(v.valor)}</td><td>${esc(v.utm_source || '—')}</td><td>${esc(v.utm_campaign || '—')}</td><td>${esc(v.utm_content || '—')}</td></tr>`).join('') || '<tr><td colspan="7">Nada recebido ainda. Use o evento de teste na Cakto.</td></tr>'}
+      ${vendas.slice(0, 10).map(v => `<tr><td>${new Date(v.recebido_em).toLocaleString('pt-BR')}</td><td>${esc(v.evento)}</td><td>${esc(v.produto)}</td><td>${esc(v.moeda)} ${esc(v.valor)}</td><td>${esc(v.utm_source || '—')}</td><td>${esc(v.utm_campaign || '—')}</td><td>${esc(v.utm_content || '—')}</td></tr>`).join('') || '<tr><td colspan="7">Nada recebido ainda. Use o evento de teste na Cakto.</td></tr>'}
     </tbody></table></div>`;
   $('[data-copiar]', tela).onclick = async () => { try { await navigator.clipboard.writeText(URL_WEBHOOK); avisar('Endereço copiado'); } catch { $('[data-url]', tela).select(); avisar('Selecione e copie com Ctrl+C'); } };
   $$('form[data-segredo]', tela).forEach(f => (f.onsubmit = async ev => {
@@ -274,7 +298,7 @@ async function config(tela) {
 }
 
 /* ---------- navegação ---------- */
-const TELAS = { producao, analise, contingencia, config };
+const TELAS = { producao, analise, contingencia, notificacoes, config };
 const atual = () => (TELAS[location.hash.slice(1)] ? location.hash.slice(1) : 'producao');
 
 async function render() {
@@ -298,7 +322,8 @@ document.addEventListener('click', e => {
   const c = cartoes.find(x => x.id === alvo.dataset.id); if (c) abrirCartao(c);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr[data-id], tr[data-conta]')) e.target.click(); });
-addEventListener('hashchange', () => (document.startViewTransition ? document.startViewTransition(render) : render()));
+// aba escondida cancela a transição; a tela é redesenhada do mesmo jeito
+addEventListener('hashchange', () => (document.startViewTransition ? document.startViewTransition(render).ready.catch(() => {}) : render()));
 
 async function iniciar() {
   const logado = await db.sessao();
@@ -310,7 +335,12 @@ async function iniciar() {
   }
   await carregar(); render();
   // mudança do outro sócio aparece sozinha; não redesenha com um cartão aberto
-  let t; db.aoMudar(() => { clearTimeout(t); t = setTimeout(async () => { await carregar(); if (!$('#modal').open && atual() !== 'config') render(); }, 400); });
+  let t; db.aoMudar(() => { clearTimeout(t); t = setTimeout(async () => {
+    const ultima = vendas[0]?.recebido_em || '';
+    await carregar();
+    if (vendas[0] && vendas[0].recebido_em > ultima) avisar(`${nomeEvento(vendas[0].evento)[0]}: ${vendas[0].moeda} ${vendas[0].valor}`);
+    if (!$('#modal').open && atual() !== 'config') render();
+  }, 400); });
 }
 
 $('#form-login').onsubmit = async e => {

@@ -1,6 +1,6 @@
 // node teste.mjs
 import assert from 'node:assert/strict';
-import { cpaMaximo, criterios, esc, urlSegura } from './regras.js';
+import { alertas, cpaMaximo, criterios, esc, urlSegura } from './regras.js';
 
 assert.deepEqual(cpaMaximo(9.9, 'EUA'), { valor: 8.71, moeda: 'US$' });
 assert.deepEqual(cpaMaximo(9.9, 'Equador'), { valor: 7.77, moeda: 'US$' });
@@ -16,4 +16,6 @@ assert.deepEqual(criterios({}, hoje).map(c => c.ok), [null, null, null]);
 assert.equal(esc('<img src=x onerror="a">'), '&lt;img src=x onerror=&quot;a&quot;&gt;');
 assert.equal(urlSegura('javascript:alert(1)'), null);
 assert.equal(urlSegura(' https://exemplo.com '), 'https://exemplo.com');
+assert.deepEqual(alertas([], [{ status: 'pronta' }], hoje), []);
+assert.equal(alertas([{ id: '1', lista: 'teste', titulo: 'X', dados: { inicio_teste: '2026-11-20', corte_dias: '7' } }], [{ status: 'bloqueada', nome: 'C' }], hoje).length, 3);
 console.log('ok');

@@ -39,3 +39,22 @@ export const CHECKLISTS = {
   prontas: ['Link da página e do checkout', 'Compra de teste feita, com o pixel registrando a venda', 'Conta de anúncio escolhida no estoque', 'Orçamento e regra de corte definidos', 'Link do Drive da oferta'],
   escalaveis: ['Criativos novos em produção', 'Aumento de orçamento planejado', 'Conta reserva pronta na Contingência', 'Novos países e idiomas', 'Order bump e upsell revisados'],
 };
+
+const EVENTOS = {
+  purchase_approved: ['Venda aprovada', 'bom'], purchase_refused: ['Compra recusada', 'ruim'], refund: ['Reembolso', 'ruim'],
+  chargeback: ['Chargeback', 'ruim'], pix_gerado: ['Pix gerado', 'alerta'], boleto_gerado: ['Boleto gerado', 'alerta'], checkout_abandonment: ['Checkout abandonado', 'alerta'],
+};
+export const nomeEvento = e => EVENTOS[e] || [e, ''];
+
+// o que precisa de atenção agora: só avisa, nunca move nada
+export function alertas(cartoes, contas, hoje = new Date()) {
+  const a = [];
+  if (cartoes.filter(c => c.lista === 'mineracao').length >= 150) a.push({ texto: 'Mineração com 150 ou mais ofertas: busca de novas em pausa', ir: 'producao' });
+  if (!contas.some(c => c.status === 'pronta')) a.push({ texto: 'Nenhuma conta pronta de reserva', ir: 'contingencia' });
+  contas.filter(c => ['restrita', 'bloqueada'].includes(c.status)).forEach(c => a.push({ texto: `Conta ${c.status}: ${c.nome}`, ir: 'contingencia' }));
+  cartoes.filter(c => c.lista === 'teste').forEach(c => {
+    const dias = diasNoAr(c.dados?.inicio_teste, hoje), limite = Number(c.dados?.corte_dias);
+    if (limite > 0 && dias != null && dias >= limite) a.push({ texto: `Hora de avaliar "${c.titulo}": ${dias} dias em teste`, cartao: c.id });
+  });
+  return a;
+}
