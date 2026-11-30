@@ -15,6 +15,7 @@ function banco() {
     async salvar(tabela, linha) { return erro(await sb.from(tabela).upsert({ ...linha, atualizado_em: new Date().toISOString() }).select().single()); },
     async apagar(tabela, id) { erro(await sb.from(tabela).delete().eq('id', id)); },
     async segredos() { return erro(await sb.rpc('status_segredos')); },
+    async ultimasVendas() { return erro(await sb.from('vendas').select('*').order('recebido_em', { ascending: false }).limit(10)); },
     async salvarSegredo(p_nome, p_valor) { erro(await sb.rpc('salvar_segredo', { p_nome, p_valor })); },
     aoMudar(fn) { sb.channel('painel').on('postgres_changes', { event: '*', schema: 'public' }, fn).subscribe(); },
   };
@@ -38,9 +39,11 @@ function demo() {
     async salvar(n, l) { l = { ...l, id: l.id || crypto.randomUUID() }; const i = t[n].findIndex(x => x.id === l.id); i < 0 ? t[n].push(l) : (t[n][i] = l); return structuredClone(l); },
     async apagar(n, id) { t[n] = t[n].filter(x => x.id !== id); },
     async segredos() { return segredos; },
+    async ultimasVendas() { return []; },
     async salvarSegredo(nome, v) { segredos = segredos.filter(s => s.nome !== nome); if (v) segredos.push({ nome, atualizado_em: new Date().toISOString() }); },
     aoMudar() {},
   };
 }
 
+export const URL_WEBHOOK = URL_SB + '/functions/v1/cakto-webhook';
 export const db = ['localhost', '127.0.0.1'].includes(location.hostname) && location.search.includes('demo') ? demo() : banco();

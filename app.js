@@ -1,4 +1,4 @@
-import { db } from './dados.js';
+import { db, URL_WEBHOOK } from './dados.js';
 import { CHECKLISTS, PAISES, cpaMaximo, criterios, esc, urlSegura } from './regras.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -249,16 +249,23 @@ function abrirConta(c) {
 /* ---------- Configurações ---------- */
 async function config(tela) {
   const salvos = Object.fromEntries((await db.segredos()).map(s => [s.nome, s.atualizado_em]));
+  const vendas = await db.ultimasVendas();
   const estado = n => salvos[n] ? `<span class="selo bom">Guardado em ${new Date(salvos[n]).toLocaleDateString('pt-BR')}</span>` : '<span class="selo">Não informado</span>';
   const segredo = (n, rotulo) => `<form data-segredo="${n}"><label>${rotulo}<input type="password" name="v" autocomplete="off" placeholder="${salvos[n] ? 'Cole um novo para trocar' : 'Cole aqui'}"></label>${estado(n)}<button class="btn">Guardar</button></form>`;
   tela.innerHTML = `
     <div class="topo"><h1>Configurações</h1></div>
-    <p class="vazio">O que for guardado aqui vai para o servidor e não volta a aparecer na tela. A busca de dados na Meta e na Cakto será ligada na etapa do tracker.</p>
+    <p class="vazio">O que for guardado aqui vai para o servidor e não volta a aparecer na tela. A Cakto já pode enviar as vendas; a Meta e os números da Análise vêm na etapa do tracker.</p>
     <div class="integracoes">
       <article class="bloco vidro integracoes-meta"><h2>Meta Ads</h2><p>Token com permissão só de leitura (ads_read) e os IDs das contas de anúncio.</p>${segredo('meta_token', 'Token de acesso')}${segredo('meta_contas', 'IDs das contas (separados por vírgula)')}</article>
-      <article class="bloco vidro" style="--i:1"><h2>Cakto</h2><p>Chave secreta do webhook de vendas. O endereço para cadastrar na Cakto aparece aqui quando o tracker for ligado.</p>${segredo('cakto_webhook_secret', 'Chave secreta do webhook')}</article>
+      <article class="bloco vidro" style="--i:1"><h2>Cakto</h2><p>Cadastre este endereço como webhook na Cakto, copie a chave secreta que ela gerar e guarde abaixo.</p>
+        <label>Endereço do webhook<input readonly value="${URL_WEBHOOK}" data-url></label><button type="button" class="btn" data-copiar style="justify-self:start">Copiar endereço</button>${segredo('cakto_webhook_secret', 'Chave secreta do webhook')}</article>
       <article class="bloco vidro" style="--i:2"><h2>Google, Kwai, TikTok e Taboola</h2><p>Ficam para depois. A primeira versão usa só a Meta.</p></article>
-    </div>`;
+    </div>
+    <h2>Últimos avisos recebidos da Cakto</h2>
+    <div class="tabela vidro"><table><thead><tr><th>Recebido</th><th>Evento</th><th>Produto</th><th>Valor</th><th>utm_source</th><th>utm_campaign</th><th>utm_content</th></tr></thead><tbody>
+      ${vendas.map(v => `<tr><td>${new Date(v.recebido_em).toLocaleString('pt-BR')}</td><td>${esc(v.evento)}</td><td>${esc(v.produto)}</td><td>${esc(v.moeda)} ${esc(v.valor)}</td><td>${esc(v.utm_source || '—')}</td><td>${esc(v.utm_campaign || '—')}</td><td>${esc(v.utm_content || '—')}</td></tr>`).join('') || '<tr><td colspan="7">Nada recebido ainda. Use o evento de teste na Cakto.</td></tr>'}
+    </tbody></table></div>`;
+  $('[data-copiar]', tela).onclick = async () => { try { await navigator.clipboard.writeText(URL_WEBHOOK); avisar('Endereço copiado'); } catch { $('[data-url]', tela).select(); avisar('Selecione e copie com Ctrl+C'); } };
   $$('form[data-segredo]', tela).forEach(f => (f.onsubmit = async ev => {
     ev.preventDefault();
     if (!f.v.value.trim()) return avisar('Cole o valor antes de guardar');
