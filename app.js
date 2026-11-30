@@ -1,5 +1,7 @@
-import { db, URL_WEBHOOK } from './dados.js';
-import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, esc, nomeEvento, urlSegura } from './regras.js';
+import { db, URL_WEBHOOK } from './dados.js?v=3';
+import { analise as telaAnalise } from './analise.js?v=3';
+import { cpaDaOferta } from './tracker.js?v=3';
+import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, esc, nomeEvento, urlSegura } from './regras.js?v=3';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -11,7 +13,7 @@ const NOME = Object.fromEntries(LISTAS);
 const STATUS = { aquecendo: 'Aquecendo', pronta: 'Pronta', em_uso: 'Em uso', restrita: 'Restrita', bloqueada: 'Bloqueada' };
 const TIPOS = ['BM', 'Conta de anúncio', 'Página', 'Perfil', 'Pixel', 'Domínio'];
 
-let cartoes = [], contas = [], vendas = [], busca = '';
+let cartoes = [], contas = [], vendas = [], gastos = [], impostos = {}, busca = '';
 // o que cada um já viu fica no próprio navegador
 const visto = () => localStorage.getItem('avisos_vistos') || '';
 const novas = () => vendas.filter(v => v.recebido_em > visto());
@@ -27,7 +29,12 @@ function avisar(msg) {
 }
 const falhou = e => { console.error(e); avisar('Não salvou: ' + (e.message || 'erro desconhecido')); };
 
-async function carregar() { [cartoes, contas, vendas] = await Promise.all([db.listar('cartoes'), db.listar('contas'), db.ultimasVendas()]); contarNovas(); }
+async function carregar() {
+  let config;
+  [cartoes, contas, vendas, gastos, config] = await Promise.all([db.listar('cartoes'), db.listar('contas'), db.ultimasVendas(), db.listar('gastos'), db.listar('config')]);
+  impostos = config.find(c => c.id === 'impostos')?.dados || {};
+  contarNovas();
+}
 
 /* ---------- campos ---------- */
 const campo = (nome, rotulo, v, extra = '') => `<label>${rotulo}<input name="${nome}" value="${esc(v)}" ${extra}></label>`;
@@ -133,8 +140,8 @@ function abrirCartao(c) {
     </div><div class="cpa" aria-live="polite"></div></fieldset>
     ${visiveis.map(f => `<fieldset><legend>${NOME[f]}</legend>${CHECKLISTS[f].map((t, i) => { const it = c.checklist?.[f]?.[i] || {}; return `
       <div class="item"><input type="checkbox" id="k-${f}-${i}" data-fase="${f}" data-i="${i}" ${it.feito ? 'checked' : ''}>
-        <div><label for="k-${f}-${i}">${esc(t)}</label><textarea data-fase="${f}" data-desc="${i}" placeholder="O que vamos fazer" aria-label="Descrição: ${esc(t)}">${esc(it.desc)}</textarea></div></div>`; }).join('')}
-      ${f === 'criacao' ? `<label>Código do layout da página<textarea name="layout" placeholder="Cole aqui o layout sugerido na Modelagem">${esc(d.layout)}</textarea></label><button type="button" class="btn" data-baixar>Baixar layout (.html)</button>` : ''}
+        <div><label for="k-${f}-${i}">${esc(t)}</label>${f === 'modelagem' && d.sugestoes?.[i] ? `<details><summary>Sugestão do agente</summary><p class="sugestao">${esc(d.sugestoes[i])}</p></details>` : ''}<textarea data-fase="${f}" data-desc="${i}" placeholder="O que vamos fazer" aria-label="Descrição: ${esc(t)}">${esc(it.desc)}</textarea></div></div>`; }).join('')}
+      ${f === 'criacao' ? `<label>Código do layout da página<textarea name="layout" placeholder="Cole aqui o layout sugerido na Modelagem">${esc(d.layout)}</textarea></label><div class="links">${d.layout_sugerido ? '<button type="button" class="btn" data-importar>Importar layout sugerido</button>' : ''}<button type="button" class="btn" data-baixar>Baixar layout (.html)</button></div>` : ''}
     </fieldset>`).join('')}
     ${c.lista === 'teste' ? `<fieldset><legend>Em teste</legend><div class="grade">
       ${opcoes('conta', 'Conta usada', d.conta, [['', 'Nenhuma'], ...contas.map(x => [x.id, x.nome])])}${campo('inicio_teste', 'Início do teste', d.inicio_teste, 'type="date"')}
@@ -158,6 +165,11 @@ function abrirCartao(c) {
     if (!form.layout.value.trim()) return avisar('Ainda não há layout neste cartão');
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([form.layout.value], { type: 'text/html' })), download: 'layout.html' });
     a.click(); URL.revokeObjectURL(a.href);
+  };
+  const importar = $('[data-importar]', m);
+  if (importar) importar.onclick = () => {
+    if (form.layout.value.trim() && !confirm('Substituir o layout que já está no campo?')) return;
+    form.layout.value = d.layout_sugerido; avisar('Layout importado. Salve a oferta.');
   };
   const apagar = $('[data-apagar]', m);
   if (apagar) apagar.onclick = async () => {
@@ -184,28 +196,11 @@ function abrirCartao(c) {
 }
 
 /* ---------- Análise ---------- */
-function analise(tela) {
-  const metricas = ['Faturamento líquido', 'Gastos com anúncios', 'ROAS', 'Lucro', 'ROI', 'Margem', 'Vendas pendentes', 'Vendas reembolsadas', 'Custos de produto', 'Despesas adicionais', 'Taxas', 'Imposto sobre vendas', 'Imposto Meta Ads', 'Imposto total', 'Reembolso', 'Chargeback', 'Taxa de aprovação'];
-  const grupos = ['Vendas por produto', 'Vendas por pagamento', 'Vendas por fonte'];
-  const ativas = cartoes.filter(c => ['teste', 'escalaveis'].includes(c.lista));
-  tela.innerHTML = `
-    <div class="topo"><h1>Análise</h1><span class="selo alerta">Tracker ainda não conectado: sem números</span></div>
-    <div class="filtros">
-      <div class="pilulas" role="group" aria-label="Período">${['Hoje', '7 dias', '30 dias'].map((p, i) => `<button type="button" aria-pressed="${i === 1}">${p}</button>`).join('')}</div>
-      ${['Conta de anúncio', 'Fonte de tráfego', 'Plataforma', 'Produto'].map(f => `<select aria-label="${f}" disabled><option>${f}</option></select>`).join('')}
-    </div>
-    <div class="numeros">
-      ${metricas.slice(0, 4).map((n, i) => `<article class="bloco vidro" style="--i:${i}"><h3>${n}</h3><span class="numero">—</span></article>`).join('')}
-      <article class="bloco vidro largo" style="--i:4"><h3>Funil de conversão</h3><div class="funil">${['Cliques', 'Visitas na página', 'Checkout iniciado', 'Vendas aprovadas'].map((n, i) => `<div style="--w:${100 - i * 18}%;--i:${i}">${n}: —</div>`).join('')}</div></article>
-      ${metricas.slice(4).map((n, i) => `<article class="bloco vidro" style="--i:${i + 5}"><h3>${n}</h3><span class="numero">—</span></article>`).join('')}
-      ${grupos.map((n, i) => `<article class="bloco vidro" style="--i:${i + 18}"><h3>${n}</h3><p class="vazio">Aparece quando a Cakto estiver conectada.</p></article>`).join('')}
-    </div>
-    <h2>Ofertas ativas</h2>
-    <div class="tabela vidro"><table><thead><tr><th>Oferta</th><th>Lista</th><th>CPA máximo</th><th>CPA real</th><th>Gasto</th><th>Vendas</th><th>ROAS</th></tr></thead><tbody>
-      ${ativas.map(c => { const r = c.dados?.pais && cpaMaximo(c.dados.ticket, c.dados.pais); return `<tr data-id="${esc(c.id)}"><td>${esc(c.titulo)}</td><td>${NOME[c.lista]}</td><td>${r ? `${r.moeda} ${r.valor.toFixed(2)}` : '—'}</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>`; }).join('') || '<tr><td colspan="7">Nenhuma oferta em teste ou escalando.</td></tr>'}
-    </tbody></table></div>`;
-  $$('.pilulas button', tela).forEach(b => (b.onclick = () => $$('.pilulas button', tela).forEach(x => x.setAttribute('aria-pressed', x === b))));
-}
+const analise = tela => telaAnalise(tela, {
+  cartoes, vendas, gastos, impostos, db, avisar, falhou,
+  salvou: (tabela, linha) => { if (tabela === 'gastos') gastos = [...gastos.filter(x => x.id !== linha.id), linha]; else impostos = linha.dados; render(); },
+  apagou: (tabela, id) => { gastos = gastos.filter(x => x.id !== id); render(); },
+});
 
 /* ---------- Contingência ---------- */
 function contingencia(tela) {
@@ -255,7 +250,11 @@ function abrirConta(c) {
 
 /* ---------- Notificações ---------- */
 function notificacoes(tela) {
-  const a = alertas(cartoes, contas), antes = visto();
+  const antes = visto();
+  const cpas = cartoes.filter(c => ['teste', 'escalaveis'].includes(c.lista)).map(c => ({ c, o: cpaDaOferta(c, vendas, gastos) }));
+  const a = [...alertas(cartoes, contas),
+    ...cpas.filter(x => x.o.acima).map(x => ({ texto: `CPA acima do máximo em "${x.c.titulo}": ${x.o.real.toFixed(2)} contra ${x.o.max.valor.toFixed(2)}`, cartao: x.c.id })),
+    ...cpas.filter(x => x.o.semVenda && Number(x.c.dados?.corte_gasto) > 0 && x.o.gasto >= Number(x.c.dados.corte_gasto)).map(x => ({ texto: `"${x.c.titulo}" gastou ${x.o.gasto.toFixed(2)} sem venda`, cartao: x.c.id }))];
   const quando = d => new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
   tela.innerHTML = `
     <div class="topo"><h1>Notificações</h1></div>
@@ -264,7 +263,7 @@ function notificacoes(tela) {
       ? `<button type="button" class="cartao-aviso vidro" data-abrir="${esc(x.cartao)}" style="--i:${i}"><span class="selo alerta">Alerta</span>${esc(x.texto)}</button>`
       : `<a class="vidro" href="#${x.ir}" style="--i:${i}"><span class="selo alerta">Alerta</span>${esc(x.texto)}</a>`).join('') || '<p class="vazio">Nada pendente agora.</p>'}</div>
     <h2>Vendas e pagamentos</h2>
-    <div class="lista-avisos">${vendas.map((v, i) => { const [nome, cor] = nomeEvento(v.evento); return `<div class="vidro ${v.recebido_em > antes ? 'nova' : ''}" style="--i:${Math.min(i, 12)}">
+    <div class="lista-avisos">${vendas.slice(0, 50).map((v, i) => { const [nome, cor] = nomeEvento(v.evento); return `<div class="vidro ${v.recebido_em > antes ? 'nova' : ''}" style="--i:${Math.min(i, 12)}">
       <span class="selo ${cor}">${esc(nome)}</span><span>${esc(v.produto || 'Produto não informado')}</span><b>${esc(v.moeda)} ${esc(v.valor)}</b>${v.utm_campaign ? `<span class="selo">${esc(v.utm_campaign)}</span>` : ''}<time>${quando(v.recebido_em)}</time></div>`; }).join('') || '<p class="vazio">Nenhum aviso da Cakto ainda.</p>'}</div>`;
   $$('[data-abrir]', tela).forEach(b => (b.onclick = () => { const c = cartoes.find(x => x.id === b.dataset.abrir); if (c) abrirCartao(c); }));
   if (vendas[0]) localStorage.setItem('avisos_vistos', vendas[0].recebido_em);
@@ -339,7 +338,7 @@ async function iniciar() {
     const ultima = vendas[0]?.recebido_em || '';
     await carregar();
     if (vendas[0] && vendas[0].recebido_em > ultima) avisar(`${nomeEvento(vendas[0].evento)[0]}: ${vendas[0].moeda} ${vendas[0].valor}`);
-    if (!$('#modal').open && atual() !== 'config') render();
+    if (!$('#modal').open && atual() !== 'config' && !document.activeElement?.closest('#tela form')) render();
   }, 400); });
 }
 

@@ -156,6 +156,10 @@ tbody tr:hover { background: var(--vidro2); }
 .integracoes form .selo { justify-self: start; }
 .integracoes form .btn { justify-self: start; }
 
+.linha-barra { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; margin-top: 12px; font-size: 13px; }
+.linha-barra .barra { grid-column: 1 / -1; display: block; }
+.sugestao { white-space: pre-wrap; color: var(--suave); font-size: 13px; margin: 0 0 8px; }
+.numeros, .integracoes, .tabela, .filtros { flex: none; }
 .aviso { position: fixed; bottom: 20px; left: 50%; padding: 11px 18px; border-radius: 999px; background: rgba(30,30,34,.94); transform: translate(-50%, 90px); opacity: 0; pointer-events: none; transition: transform .45s var(--mola), opacity .3s; }
 .aviso.visivel { transform: translate(-50%, 0); opacity: 1; }
 

@@ -15,7 +15,7 @@ function banco() {
     async salvar(tabela, linha) { return erro(await sb.from(tabela).upsert({ ...linha, atualizado_em: new Date().toISOString() }).select().single()); },
     async apagar(tabela, id) { erro(await sb.from(tabela).delete().eq('id', id)); },
     async segredos() { return erro(await sb.rpc('status_segredos')); },
-    async ultimasVendas() { return erro(await sb.from('vendas').select('*').order('recebido_em', { ascending: false }).limit(50)); },
+    async ultimasVendas() { return erro(await sb.from('vendas').select('*').order('recebido_em', { ascending: false }).limit(1000)); },
     async salvarSegredo(p_nome, p_valor) { erro(await sb.rpc('salvar_segredo', { p_nome, p_valor })); },
     aoMudar(fn) { sb.channel('painel').on('postgres_changes', { event: '*', schema: 'public' }, fn).subscribe(); },
   };
@@ -30,6 +30,7 @@ function demo() {
       { id: '2', lista: 'mineracao', posicao: 2, titulo: 'Oferta de exemplo B', dados: { dominio: 'exemplo-b.com', anuncios: 8, desde: dias(40) }, checklist: {} },
       { id: '3', lista: 'modelagem', posicao: 1, titulo: 'Oferta de exemplo C', dados: { pais: 'EUA', ticket: 9.9, anuncios: 22, desde: dias(90), preco_usd: 9.9 }, checklist: { modelagem: [{ feito: true, desc: 'texto de exemplo' }, { feito: true }] } },
     ],
+    gastos: [{ id: 'g1', dia: dias(1), tipo: 'anuncio', valor: 20, moeda: 'BRL', cliques: 40, oferta_id: '3' }], config: [],
     contas: [{ id: 'c1', tipo: 'Conta de anúncio', nome: 'Conta de exemplo', status: 'pronta', responsavel: 'Eduardo' }],
   };
   let segredos = [];
@@ -39,7 +40,7 @@ function demo() {
     async salvar(n, l) { l = { ...l, id: l.id || crypto.randomUUID() }; const i = t[n].findIndex(x => x.id === l.id); i < 0 ? t[n].push(l) : (t[n][i] = l); return structuredClone(l); },
     async apagar(n, id) { t[n] = t[n].filter(x => x.id !== id); },
     async segredos() { return segredos; },
-    async ultimasVendas() { return [{ pedido_id: 'd1', evento: 'purchase_approved', produto: 'Produto de exemplo', valor: 9.9, moeda: 'US$', recebido_em: new Date().toISOString() }]; },
+    async ultimasVendas() { return [{ pedido_id: 'd1', evento: 'purchase_approved', status: 'paid', produto: 'Produto de exemplo', valor: 29.9, taxas: 3.98, moeda: 'BRL', pagamento: 'pix', utm_source: 'meta', utm_campaign: '3', recebido_em: new Date().toISOString() }]; },
     async salvarSegredo(nome, v) { segredos = segredos.filter(s => s.nome !== nome); if (v) segredos.push({ nome, atualizado_em: new Date().toISOString() }); },
     aoMudar() {},
   };
