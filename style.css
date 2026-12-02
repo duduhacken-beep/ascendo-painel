@@ -287,3 +287,6 @@ tbody tr:hover { background: var(--vidro2); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+.grafico { display: grid; gap: 6px; }
+.grafico svg { width: 100%; max-width: 420px; height: auto; }
+.grafico p { color: var(--suave); font-size: 12px; margin: 0; }

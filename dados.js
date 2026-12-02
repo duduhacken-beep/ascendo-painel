@@ -27,7 +27,7 @@ function demo() {
   const t = {
     cartoes: [
       { id: '1', lista: 'mineracao', posicao: 1, titulo: 'Oferta de exemplo A', dados: { dominio: 'exemplo-a.com', anuncios: 34, desde: dias(62), preco_usd: 9.9, anunciantes: 5, idioma: 'inglês', paises: 'EUA' }, checklist: {} },
-      { id: '2', lista: 'mineracao', posicao: 2, titulo: 'Oferta de exemplo B', dados: { dominio: 'exemplo-b.com', anuncios: 8, desde: dias(40) }, checklist: {} },
+      { id: '2', lista: 'observacao', posicao: 1, titulo: 'Oferta de exemplo B', dados: { dominio: 'exemplo-b.com', anuncios: 31, desde: dias(40), historico_anuncios: [6,5,4,3,2,1,0].map((n, i) => `${dias(n)}:${[8,11,10,17,24,22,31][i]}`).join(',') }, checklist: {} },
       { id: '3', lista: 'modelagem', posicao: 1, titulo: 'Oferta de exemplo C', dados: { pais: 'EUA', ticket: 9.9, anuncios: 22, desde: dias(90), preco_usd: 9.9 }, checklist: { modelagem: [{ feito: true, desc: 'texto de exemplo' }, { feito: true }] } },
     ],
     gastos: [{ id: 'g1', dia: dias(1), tipo: 'anuncio', valor: 20, moeda: 'BRL', cliques: 40, oferta_id: '3' }], config: [],

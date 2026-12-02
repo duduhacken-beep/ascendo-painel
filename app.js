@@ -1,4 +1,4 @@
-import { db, URL_WEBHOOK } from './dados.js?v=9';
+import { db, URL_WEBHOOK } from './dados.js?v=10';
 import { analise as telaAnalise } from './analise.js?v=9';
 import { cpaDaOferta } from './tracker.js?v=9';
 import { tarefas as telaTarefas } from './tarefas.js?v=9';
@@ -68,6 +68,30 @@ function cartaoHTML(c) {
   </div>`;
 }
 
+// Série "AAAA-MM-DD:n,..." gravada pelo agente noturno (agentes/painel.py) em dados.historico_anuncios
+function graficoAnuncios(serie, lista) {
+  const pts = String(serie || '').split(',').map(s => s.split(':')).map(([dia, n]) => ({ dia, n: Number(n), t: Date.parse(dia) }))
+    .filter(p => /^\d{4}-\d\d-\d\d$/.test(p.dia) && Number.isFinite(p.n) && Number.isFinite(p.t)).sort((a, b) => a.t - b.t);
+  const dm = d => d.slice(8) + '/' + d.slice(5, 7);
+  if (pts.length < 2) return lista === 'observacao' ? `<section class="grafico"><h3>Anúncios ativos por dia</h3><p>${pts.length ? `Primeiro registro: ${pts[0].n} em ${dm(pts[0].dia)}. ` : ''}O gráfico aparece a partir do segundo dia de acompanhamento.</p></section>` : '';
+  const W = 320, H = 120, L = 30, R = 10, T = 12, B = 22;
+  const min = Math.min(...pts.map(p => p.n)), max = Math.max(...pts.map(p => p.n)), v = max - min || 1;
+  const x = p => L + (p.t - pts[0].t) / (pts.at(-1).t - pts[0].t) * (W - L - R);
+  const y = p => T + (1 - (p.n - min) / v) * (H - T - B);
+  const linha = pts.map(p => `${x(p).toFixed(1)},${y(p).toFixed(1)}`).join(' ');
+  const ult = pts.at(-1), dif = ult.n - pts[0].n;
+  return `<section class="grafico"><h3>Anúncios ativos por dia</h3>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Anúncios ativos de ${dm(pts[0].dia)} a ${dm(ult.dia)}: de ${pts[0].n} para ${ult.n}">
+      <line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="var(--linha)"/>
+      <text x="${L - 4}" y="${T + 4}" text-anchor="end" fill="var(--suave)" font-size="10">${max}</text>
+      <text x="${L - 4}" y="${H - B}" text-anchor="end" fill="var(--suave)" font-size="10">${min}</text>
+      <text x="${L}" y="${H - 6}" fill="var(--suave)" font-size="10">${dm(pts[0].dia)}</text>
+      <text x="${W - R}" y="${H - 6}" text-anchor="end" fill="var(--suave)" font-size="10">${dm(ult.dia)}</text>
+      <polyline points="${linha}" fill="none" stroke="var(--chama)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      ${pts.map(p => `<circle cx="${x(p).toFixed(1)}" cy="${y(p).toFixed(1)}" r="2.5" fill="var(--chama)"><title>${dm(p.dia)}: ${p.n} anúncios</title></circle>`).join('')}
+    </svg><p>${ult.n} hoje (${dif > 0 ? '+' : ''}${dif} desde ${dm(pts[0].dia)})</p></section>`;
+}
+
 const daLista = id => cartoes.filter(c => c.lista === id && (!busca || JSON.stringify([c.titulo, { ...c.dados, nosso_fotos: '', layout: '' }]).toLowerCase().includes(busca))).sort((a, b) => a.posicao - b.posicao);
 
 function producao(tela) {
@@ -132,6 +156,7 @@ function fatos(c) {
   const cabeca = (titulo, texto) => `<div class="cabeca"><div><h2>${esc(titulo)}</h2>${texto ? `<p>${esc(texto)}</p>` : ''}</div><button type="button" class="btn quieto" data-fechar>Fechar</button></div>`;
   const links = `${link(loja, 'Abrir a loja', ehNosso(c.lista) ? '' : 'primario')}${link(urlSegura(d.biblioteca || ''), 'Ver anúncios')}${link(urlSegura(d.instagram || ''), 'Instagram')}${outros.map(u => link(u, rotulo(u))).join('')}`;
   const analise = `<div class="destaques">${numero(d.preco_usd && 'US$ ' + String(d.preco_usd).replace('.', ','), 'preço')}${numero(d.anuncios, 'anúncios ativos')}${numero(dias, data ? 'dias no ar, desde ' + data : 'dias no ar')}${numero(d.anunciantes, Number(d.anunciantes) === 1 ? 'anunciante' : 'anunciantes')}</div>
+      ${graficoAnuncios(d.historico_anuncios, c.lista)}
       ${bloco('Dá para modelar?', d.modelavel, 'veredito')}${bloco('O que vende', d.analise)}${bloco('Variações e concorrentes', d.variacoes)}
       ${ficha.length ? `<dl>${ficha.map(([t, v]) => `<dt>${t}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}`;
   const drive = link(urlSegura(d.drive || ''), 'Drive');
