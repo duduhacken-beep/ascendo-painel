@@ -1,4 +1,4 @@
-import { db, URL_WEBHOOK } from './dados.js?v=10';
+import { db, URL_WEBHOOK } from './dados.js?v=11';
 import { analise as telaAnalise } from './analise.js?v=9';
 import { cpaDaOferta } from './tracker.js?v=9';
 import { tarefas as telaTarefas } from './tarefas.js?v=9';
@@ -73,10 +73,11 @@ function cartaoHTML(c) {
   </div>`;
 }
 
-// Série "AAAA-MM-DD:n,..." gravada pelo agente noturno (agentes/painel.py) em dados.historico_anuncios
-function graficoAnuncios(serie, lista) {
-  const pts = String(serie || '').split(',').map(s => s.split(':')).map(([dia, n]) => ({ dia, n: Number(n), t: Date.parse(dia) }))
-    .filter(p => /^\d{4}-\d\d-\d\d$/.test(p.dia) && Number.isFinite(p.n) && Number.isFinite(p.t)).sort((a, b) => a.t - b.t);
+// dados.historico = [{dia, anuncios, anunciantes}], gravado pela função `agente` do Supabase a cada atualização
+const h_ok = p => /^\d{4}-\d\d-\d\d$/.test(p.dia) && Number.isFinite(p.n) && Number.isFinite(p.t);
+function graficoAnuncios(historico, lista) {
+  const pts = (Array.isArray(historico) ? historico : []).map(h => ({ dia: String(h?.dia), n: Number(h?.anuncios), t: Date.parse(h?.dia) }))
+    .filter(p => h_ok(p)).sort((a, b) => a.t - b.t);
   const dm = d => d.slice(8) + '/' + d.slice(5, 7);
   if (pts.length < 2) return lista === 'observacao' ? `<section class="grafico"><h3>Anúncios ativos por dia</h3><p>${pts.length ? `Primeiro registro: ${pts[0].n} em ${dm(pts[0].dia)}. ` : ''}O gráfico aparece a partir do segundo dia de acompanhamento.</p></section>` : '';
   const W = 320, H = 120, L = 30, R = 10, T = 12, B = 22;
@@ -161,7 +162,7 @@ function fatos(c) {
   const cabeca = (titulo, texto) => `<div class="cabeca"><div><h2>${esc(titulo)}</h2>${texto ? `<p>${esc(texto)}</p>` : ''}</div><button type="button" class="btn quieto" data-fechar>Fechar</button></div>`;
   const links = `${link(loja, 'Abrir a loja', ehNosso(c.lista) ? '' : 'primario')}${link(urlSegura(d.biblioteca || ''), 'Ver anúncios')}${link(urlSegura(d.instagram || ''), 'Instagram')}${outros.map(u => link(u, rotulo(u))).join('')}`;
   const analise = `<div class="destaques">${numero(d.preco_usd && 'US$ ' + String(d.preco_usd).replace('.', ','), 'preço')}${numero(d.anuncios, 'anúncios ativos')}${numero(dias, data ? 'dias no ar, desde ' + data : 'dias no ar')}${numero(d.anunciantes, Number(d.anunciantes) === 1 ? 'anunciante' : 'anunciantes')}</div>
-      ${graficoAnuncios(d.historico_anuncios, c.lista)}
+      ${graficoAnuncios(d.historico, c.lista)}
       ${bloco('Dá para modelar?', d.modelavel, 'veredito')}${bloco('O que vende', d.analise)}${bloco('Variações e concorrentes', d.variacoes)}
       ${ficha.length ? `<dl>${ficha.map(([t, v]) => `<dt>${t}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}`;
   const drive = link(urlSegura(d.drive || ''), 'Drive');
