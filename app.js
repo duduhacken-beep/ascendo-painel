@@ -14,6 +14,10 @@ const SAIDAS = [['rejeitadas', 'Ofertas rejeitadas'], ['descartadas', 'Descartad
 const BUMPS = ['orderbumps', 'Order Bumps']; // lista própria, fora das fases do fluxo
 const LISTAS = [FLUXO[0], SAIDAS[0], FLUXO[1], BUMPS, ...FLUXO.slice(2), ...SAIDAS.slice(1)]; // rejeitadas ao lado da Mineração; Order Bumps depois de Em observação
 const NOME = Object.fromEntries(LISTAS);
+// Order Bumps não é um valor de `lista` no banco (ele só aceita as listas antigas): o cartão fica em
+// "observacao" com dados.bump = true e o painel o mostra na coluna Order Bumps.
+const listaDe = c => (c.dados?.bump === true ? 'orderbumps' : c.lista);
+const comLista = (dados, v) => ({ lista: v === 'orderbumps' ? 'observacao' : v, dados: { ...dados, bump: v === 'orderbumps' } });
 const STATUS = { aquecendo: 'Aquecendo', pronta: 'Pronta', em_uso: 'Em uso', restrita: 'Restrita', bloqueada: 'Bloqueada' };
 const TIPOS = ['BM', 'Conta de anúncio', 'Página', 'Perfil', 'Pixel', 'Domínio'];
 
@@ -93,7 +97,7 @@ function graficoAnuncios(serie, lista) {
     </svg><p>${ult.n} hoje (${dif > 0 ? '+' : ''}${dif} desde ${dm(pts[0].dia)})</p></section>`;
 }
 
-const daLista = id => cartoes.filter(c => c.lista === id && (!busca || JSON.stringify([c.titulo, { ...c.dados, nosso_fotos: '', layout: '' }]).toLowerCase().includes(busca))).sort((a, b) => a.posicao - b.posicao);
+const daLista = id => cartoes.filter(c => listaDe(c) === id && (!busca || JSON.stringify([c.titulo, { ...c.dados, nosso_fotos: '', layout: '' }]).toLowerCase().includes(busca))).sort((a, b) => a.posicao - b.posicao);
 
 function producao(tela) {
   const total = cartoes.filter(c => c.lista === 'mineracao').length;
@@ -102,7 +106,7 @@ function producao(tela) {
       ${total >= 150 ? '<span class="selo alerta">Mineração com 150 ou mais: busca de novas em pausa</span>' : ''}
       <input type="search" placeholder="Buscar oferta" aria-label="Buscar oferta" value="${esc(busca)}">
       <button class="btn primario" data-nova="mineracao">Nova oferta</button></div>
-    <div class="subida">${FLUXO.map(([id, n], i) => `<button type="button" class="degrau" data-ir="${id}" style="--n:${i}"><i></i><span><b>${cartoes.filter(c => c.lista === id).length}</b>${n}</span></button>`).join('')}</div>
+    <div class="subida">${FLUXO.map(([id, n], i) => `<button type="button" class="degrau" data-ir="${id}" style="--n:${i}"><i></i><span><b>${cartoes.filter(c => listaDe(c) === id).length}</b>${n}</span></button>`).join('')}</div>
     <div class="quadro">${LISTAS.map(([id, n]) => { const l = daLista(id); return `
       <section class="coluna vidro ${SAIDAS.some(s => s[0] === id) ? 'saida' : ''}" data-col="${id}">
         <header><h2>${n}</h2><small>${l.length}</small><button class="btn mais" data-nova="${id}" aria-label="Nova oferta em ${n}">+</button></header>
@@ -122,15 +126,15 @@ async function soltou(ev) {
   if (!c) return;
   if (ev.from === ev.to && ev.oldIndex === ev.newIndex) return;
   let motivo = c.motivo;
-  if (destino !== c.lista && ['descartadas', 'rejeitadas'].includes(destino)) {
+  if (destino !== listaDe(c) && ['descartadas', 'rejeitadas'].includes(destino)) {
     motivo = prompt(`Motivo para mover "${c.titulo}" para ${NOME[destino]}:`);
     if (!motivo?.trim()) return render();
   }
   const posDe = el => el && cartoes.find(x => x.id === el.dataset.id)?.posicao;
   const antes = posDe(ev.item.previousElementSibling), depois = posDe(ev.item.nextElementSibling);
   const posicao = antes != null && depois != null ? (antes + depois) / 2 : antes != null ? antes + 1 : depois != null ? depois - 1 : 1;
-  const pendentes = destino !== c.lista && CHECKLISTS[c.lista] ? CHECKLISTS[c.lista].length - feitos(c, c.lista) : 0;
-  const novo = { ...c, lista: destino, posicao, motivo };
+  const pendentes = destino !== listaDe(c) && CHECKLISTS[c.lista] ? CHECKLISTS[c.lista].length - feitos(c, c.lista) : 0;
+  const novo = { ...c, ...comLista(c.dados, destino), posicao, motivo };
   try {
     Object.assign(c, await db.salvar('cartoes', novo));
     if (pendentes && !['descartadas', 'rejeitadas'].includes(destino)) avisar(`Movida com ${pendentes} item(ns) pendente(s) em ${NOME[ev.from.dataset.lista]}`);
@@ -226,7 +230,7 @@ function abrirCartao(c) {
 
   const v = c.id ? fatos(c) : null;
   const lista = `<div class="grade">
-      ${opcoes('lista', v ? 'Mover para' : 'Lista', c.lista, LISTAS)}
+      ${opcoes('lista', v ? 'Mover para' : 'Lista', listaDe(c), LISTAS)}
       ${campo('motivo', 'Motivo (descartada ou rejeitada)', c.motivo)}
     </div>`;
   const digitar = () => `<div class="cabeca"><input name="titulo" value="${esc(c.titulo)}" placeholder="Nome da oferta" aria-label="Nome da oferta" required>
@@ -320,7 +324,7 @@ function abrirCartao(c) {
     const item = (f, i) => ((checklist[f] ||= [])[i] ||= {});
     $$('input[type="checkbox"][data-fase]', form).forEach(x => (item(x.dataset.fase, +x.dataset.i).feito = x.checked));
     $$('textarea[data-desc]', form).forEach(x => (item(x.dataset.fase, +x.dataset.desc).desc = x.value));
-    const novo = { ...c, titulo: titulo ?? c.titulo, lista, motivo, dados: { ...d, ...resto }, checklist, posicao: c.posicao ?? Date.now() / 1e6 };
+    const novo = { ...c, titulo: titulo ?? c.titulo, ...comLista({ ...d, ...resto }, lista), motivo, checklist, posicao: c.posicao ?? Date.now() / 1e6 };
     try {
       const salvo = await db.salvar('cartoes', novo);
       cartoes = [...cartoes.filter(x => x.id !== salvo.id), salvo];
