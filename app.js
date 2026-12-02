@@ -11,7 +11,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
 const FLUXO = [['mineracao', 'Mineração'], ['observacao', 'Em observação'], ['modelagem', 'Modelagem'], ['criacao', 'Criação'], ['prontas', 'Prontas'], ['teste', 'Em teste'], ['escalaveis', 'Escaláveis']];
 const SAIDAS = [['rejeitadas', 'Ofertas rejeitadas'], ['descartadas', 'Descartadas'], ['reciclagem', 'Reciclagem']];
-const LISTAS = [...FLUXO, ...SAIDAS];
+const LISTAS = [FLUXO[0], SAIDAS[0], ...FLUXO.slice(1), ...SAIDAS.slice(1)]; // Ofertas rejeitadas ao lado da Mineração
 const NOME = Object.fromEntries(LISTAS);
 const STATUS = { aquecendo: 'Aquecendo', pronta: 'Pronta', em_uso: 'Em uso', restrita: 'Restrita', bloqueada: 'Bloqueada' };
 const TIPOS = ['BM', 'Conta de anúncio', 'Página', 'Perfil', 'Pixel', 'Domínio'];
