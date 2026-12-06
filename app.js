@@ -79,7 +79,7 @@ function graficoAnuncios(historico, lista) {
   const pts = (Array.isArray(historico) ? historico : []).map(h => ({ dia: String(h?.dia), n: Number(h?.anuncios), t: Date.parse(h?.dia) }))
     .filter(p => h_ok(p)).sort((a, b) => a.t - b.t);
   const dm = d => d.slice(8) + '/' + d.slice(5, 7);
-  if (pts.length < 2) return lista === 'observacao' ? `<section class="grafico"><h3>Anúncios ativos por dia</h3><p>${pts.length ? `Primeiro registro: ${pts[0].n} em ${dm(pts[0].dia)}. ` : ''}O gráfico aparece a partir do segundo dia de acompanhamento.</p></section>` : '';
+  if (pts.length < 2) return ['observacao', 'modelagem', 'criacao', 'prontas', 'teste', 'escalaveis'].includes(lista) ? `<section class="grafico"><h3>Anúncios ativos por dia</h3><p>${pts.length ? `Primeiro registro: ${pts[0].n} em ${dm(pts[0].dia)}. ` : ''}O gráfico aparece a partir do segundo dia de acompanhamento.</p></section>` : '';
   const W = 320, H = 120, L = 30, R = 10, T = 12, B = 22;
   const min = Math.min(...pts.map(p => p.n)), max = Math.max(...pts.map(p => p.n)), v = max - min || 1;
   const x = p => L + (p.t - pts[0].t) / (pts.at(-1).t - pts[0].t) * (W - L - R);
