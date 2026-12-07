@@ -1,11 +1,11 @@
-import { db, URL_WEBHOOK } from './dados.js?v=17';
+import { db, URL_WEBHOOK } from './dados.js?v=19';
 import { analise as telaAnalise } from './analise.js?v=10';
 import { cpaDaOferta } from './tracker.js?v=10';
 import { tarefas as telaTarefas } from './tarefas.js?v=9';
 import { despesas as telaDespesas } from './despesas.js?v=9';
-import { avaliar, emTeste } from './emteste.js?v=6';
-import { exemplos } from './exemplos.js?v=2';
-import { gastosComMeta } from './rastreamento.js?v=2';
+import { avaliar, emTeste } from './emteste.js?v=8';
+import { exemplos } from './exemplos.js?v=4';
+import { gastosComMeta } from './rastreamento.js?v=3';
 import { abertura, prepararLogin } from './entrada.js?v=9';
 import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=9';
 

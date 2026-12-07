@@ -1,7 +1,8 @@
 // Aba Ofertas em teste: planejamento, acompanhamento e diagnóstico. Só recomenda: não move cartão nem pausa anúncio.
 import { PAISES, cpaMaximo, diasNoAr, esc, formaFunil } from './regras.js?v=9';
 import { codigo, filtrar, resumo } from './tracker.js?v=10';
-import { CORTES_PUBLICO, avisos, doUtm, juntarPlanilha, lerPlanilha, mapaDeCalor, pagamentos, pixel, porDia, porNivel, porPublico } from './rastreamento.js?v=2';
+import { CORTES_PUBLICO, avisos, doUtm, juntarPlanilha, lerPlanilha, mapaDeCalor, pagamentos, pixel, porDia, porNivel, porPublico } from './rastreamento.js?v=3';
+import { tabelaMeta } from './tabelameta.js?v=1';
 
 const num = v => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 const div = (a, b) => (b > 0 ? a / b : null);
@@ -138,6 +139,7 @@ const SECOES = [
   ['planejamento', 'Planejamento', 'Os números definidos antes de gastar: preço, custos, quanto ganhar por venda, quanto aceitar perder e as metas de escala.'],
 ];
 const secaoDe = new Map();
+let visaoMeta = false; // Ofertas (cards) ou Meta (todas as campanhas juntas)
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 export function emTeste(tela, ctx) {
@@ -197,23 +199,7 @@ export function emTeste(tela, ctx) {
         anuncios.map(y => [esc(y.nome), marca(y.selo), din(y.gasto), y.vendas, din(y.cpa), din(y.lucro), vezes(y.roas), pct(y.ctr), pct(y.gancho), pct(y.retencao), din(y.cpc)]), SEM_MIDIA)
         + '<p class="vazio"><b>Gancho</b>: de quem viu, quantos passaram de 3 segundos. <b>Assistem</b>: desses, quantos chegaram a 15 segundos ou ao fim. <b>Selo</b>: escalar com CPA no alvo; matar ao passar de 3× o CPA-alvo sem se pagar; o resto, observar.</p>',
 
-      campanhas: () => {
-        if (!linhas.length) return `<p class="vazio">${SEM_MIDIA}</p>`;
-        // vendas de um grupo: pelo id que veio no link ou, sem id, pelo nome
-        const dentro = (l, vs, nivel, utm, nome) => {
-          const dele = l.filter(y => (y[nivel] || '(sem nome)') === nome), ids = new Set(dele.map(y => String(y[nivel + '_id'] || '')).filter(Boolean));
-          return [dele, vs.filter(v => { const u = doUtm(v[utm]); return ids.has(u.id) || u.nome === nome; })];
-        };
-        const linha = (nivel, y) => [`<span class="nivel-${nivel}">${esc(y.nome)}</span>`, din(y.gasto), y.vendas, din(y.cpa), din(y.lucro), vezes(y.roas), pct(y.ctr)];
-        return porNivel('campanha', linhas, daOferta, regra).map(camp => {
-          const [lc, vc] = dentro(linhas, daOferta, 'campanha', 'utm_term', camp.nome);
-          const filhos = porNivel('conjunto', lc, vc, regra).flatMap(conj => {
-            const [lj, vj] = dentro(lc, vc, 'conjunto', 'utm_medium', conj.nome);
-            return [linha('conjunto', conj), ...porNivel('anuncio', lj, vj, regra).map(an => linha('anuncio', an))];
-          });
-          return `<details class="campanha" open><summary><b>${esc(camp.nome)}</b> · ${din(camp.gasto)} · ${camp.vendas} venda(s) · CPA ${din(camp.cpa)} · lucro ${din(camp.lucro)}</summary>${tabela(['Conjunto e anúncio', 'Gasto', 'Vendas', 'CPA', 'Lucro', 'ROAS', 'CTR'], filhos, 'Sem conjuntos.')}</details>`;
-        }).join('');
-      },
+      campanhas: () => (linhas.length ? '<div data-meta></div>' : `<p class="vazio">${SEM_MIDIA}</p>`),
 
       horarios: () => {
         const m = mapaDeCalor(daOferta);
@@ -280,6 +266,9 @@ export function emTeste(tela, ctx) {
     };
   };
 
+  const paraTabela = x => ({ id: x.c.id, titulo: x.d.nosso_nome || x.c.titulo, moeda: x.a.moeda, moedaConta: x.meta.moeda || 'BRL',
+    fator: x.regra.fator, linhas: x.linhas, vendas: x.daOferta, objetos: x.meta.objetos || {} });
+
   // o que pede decisão vem primeiro
   const ORDEM = ['Pausar', 'Revisar', 'Sem parâmetros', 'Continuar', 'Candidata à escala'];
   const lista = cartoes.filter(c => c.lista === 'teste').map(dados).sort((x, y) => ORDEM.indexOf(x.a.diagnostico.estado) - ORDEM.indexOf(y.a.diagnostico.estado));
@@ -312,12 +301,22 @@ export function emTeste(tela, ctx) {
     </details>`;
   };
 
+  const sincronizar = async () => {
+    try { await db.sincronizarMeta(); await ctx.recarregar(); avisar('Meta atualizada'); }
+    catch { avisar('A ligação com a Meta ainda não foi publicada no servidor'); }
+  };
+
   tela.innerHTML = `
-    <div class="topo"><h1>Ofertas em teste</h1><span class="selo">O painel só recomenda: nada é movido nem pausado</span><button type="button" class="btn quieto" data-exemplos>${ctx.exemplo ? 'Voltar às ofertas reais' : 'Ver exemplos'}</button></div>
+    <div class="topo"><h1>Ofertas em teste</h1><nav class="pilulas" aria-label="Visão"><button type="button" data-visao="" aria-pressed="${!visaoMeta}">Ofertas</button><button type="button" data-visao="meta" aria-pressed="${visaoMeta}">Meta</button></nav><span class="selo">O painel só recomenda: nada é movido nem pausado</span><button type="button" class="btn quieto" data-exemplos>${ctx.exemplo ? 'Voltar às ofertas reais' : 'Ver exemplos'}</button></div>
     ${ctx.exemplo ? '<div class="diagnostico alerta" role="status"><b>Exemplos com dados inventados</b><span>Uma oferta ruim, uma média e uma boa, só para entender a aba. Nada aqui é salvo.</span></div>' : ''}
-    ${lista.map(oferta).join('') || '<p class="vazio">Nenhuma oferta na coluna Em teste. Arraste uma em Produção.</p>'}`;
+    ${visaoMeta ? '<section class="bloco vidro teste" data-meta-geral></section>' : lista.map(oferta).join('') || '<p class="vazio">Nenhuma oferta na coluna Em teste. Arraste uma em Produção.</p>'}`;
+  tela.querySelectorAll('[data-visao]').forEach(b => (b.onclick = () => { visaoMeta = !!b.dataset.visao; emTeste(tela, ctx); }));
+  const geral = tela.querySelector('[data-meta-geral]');
+  if (geral) tabelaMeta(geral, { chave: ctx.exemplo ? 'geral-exemplo' : 'geral', ofertas: lista.map(paraTabela), atualizar: sincronizar });
 
   const ligar = (el, x) => {
+    const meta = el.querySelector('[data-meta]');
+    if (meta) tabelaMeta(meta, { chave: x.c.id, ofertas: [paraTabela(x)] });
     el.querySelectorAll('[data-secao]').forEach(b => (b.onclick = () => {
       secaoDe.set(x.c.id, b.dataset.secao);
       el.querySelector('.corpo-oferta').innerHTML = corpo(x);

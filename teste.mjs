@@ -90,3 +90,18 @@ assert.deepEqual(ex.cartoes.map(c => avaliar(c, ex.vendas, gx).diagnostico.estad
 const selos = id => porNivel('anuncio', metas[id].linhas, ex.vendas.filter(x => x.utm_campaign === id), { alvo: 18.43, equilibrio: 24.43 }).map(a => `${a.nome.split(':')[0]} ${a.vendas} ${a.selo[0]}`);
 console.log(selos('ruim'), selos('medio'), selos('bom'));
 console.log('ok');
+
+// tabela no formato da Utmify
+{
+  const { derivar, intervalo, montar } = await import('./tabelameta.js');
+  const r = derivar({ vendas: 4, gasto: 100, liquido: 160, checkouts: 10, impressoes: 5000, cliques: 50 });
+  const quer = { lucro: 60, cpa: 25, roas: 1.6, margem: 0.375, roi: 0.6, cpi: 10, cpc: 2, ctr: 0.01, cpm: 20 };
+  for (const [k, v] of Object.entries(quer)) if (Math.abs(r[k] - v) > 1e-9) throw new Error(`utm ${k}: ${r[k]} != ${v}`);
+  if (intervalo('7', new Date('2026-12-07T12:00:00Z')).join() !== '2026-12-01,2026-12-07') throw new Error('utm intervalo');
+  const linha = (campanha, conjunto) => ({ dia: '2026-12-01', campanha, conjunto, anuncio: 'a', gasto: 10, impressoes: 100, cliques: 5, checkouts: 1 });
+  const vazio = () => ({ conta: new Set(), campanha: new Set(), conjunto: new Set(), anuncio: new Set() });
+  // conjuntos de mesmo nome em campanhas diferentes não se misturam
+  const n = montar([{ id: 'o', fator: 1, objetos: {}, vendas: [], linhas: [linha('c1', 'x'), linha('c2', 'x')] }], vazio());
+  if (n.campanha.length !== 2 || n.conjunto.length !== 2 || n.conta.length !== 1 || n.conta[0].gasto !== 20) throw new Error('utm níveis');
+  console.log('utm ok');
+}

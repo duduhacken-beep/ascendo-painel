@@ -7,12 +7,18 @@ const div = (a, b) => (b > 0 ? a / b : null);
 export const diaDe = v => String(v.criado_em || v.recebido_em || v.dia || '').slice(0, 10);
 
 export const METRICAS = ['gasto', 'impressoes', 'alcance', 'cliques', 'visitas', 'ver_conteudo', 'checkouts', 'compras', 'video3s', 'thruplay'];
-const TEXTOS = ['dia', 'campanha', 'campanha_id', 'conjunto', 'conjunto_id', 'anuncio', 'anuncio_id', 'idade', 'genero', 'posicionamento', 'pais', 'dispositivo'];
+const TEXTOS = ['dia', 'campanha', 'campanha_id', 'conjunto', 'conjunto_id', 'anuncio', 'anuncio_id', 'idade', 'genero', 'posicionamento', 'pais', 'dispositivo', 'conta', 'veic_campanha', 'veic_conjunto', 'veic_anuncio', 'orc_campanha', 'orc_conjunto'];
 
 /* ---------- planilha do Gerenciador ---------- */
 const sem = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 // cabeçalhos em português e inglês; a ordem de cada lista é a preferência
 const COLUNAS = {
+  conta: [/^nome da conta/, /^account name/],
+  veic_campanha: [/^veiculacao da campanha/, /^campaign delivery/],
+  veic_conjunto: [/^veiculacao do conjunto/, /^ad set delivery/],
+  veic_anuncio: [/^veiculacao do anuncio/, /^ad delivery/],
+  orc_campanha: [/^orcamento da campanha$/, /^campaign budget$/],
+  orc_conjunto: [/^orcamento do conjunto de anuncios$/, /^ad set budget$/],
   dia: [/^dia$/, /^day$/, /^data$/, /^inicio dos relatorios/, /^reporting starts/],
   campanha: [/^nome da campanha/, /^campaign name/],
   campanha_id: [/^identificacao da campanha/, /^campaign id/],
@@ -78,7 +84,7 @@ export function lerPlanilha(texto) {
   const moeda = (nomes[onde.gasto].match(/\(([a-z]{3})\)/)?.[1] || 'brl').toUpperCase();
   const linhas = corpo.map(l => {
     const o = {};
-    for (const [campo, i] of Object.entries(onde)) o[campo] = METRICAS.includes(campo) ? numeroDe(l[i]) : String(l[i] ?? '').trim();
+    for (const [campo, i] of Object.entries(onde)) o[campo] = METRICAS.includes(campo) ? numeroDe(l[i]) : campo.startsWith('orc_') ? numeroDe(l[i]) || '' : String(l[i] ?? '').trim();
     o.dia = dataDe(o.dia);
     return o;
   }).filter(o => o.dia && o.anuncio); // linhas de total não têm anúncio

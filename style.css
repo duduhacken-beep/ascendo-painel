@@ -338,3 +338,29 @@ tbody tr:hover { background: var(--vidro2); }
 .teste .campanha summary b { display: inline; }
 .nivel-anuncio { padding-left: 22px; color: var(--suave); }
 .nivel-conjunto { font-weight: 600; }
+
+/* tabela de mídia no formato da Utmify */
+.niveis { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid rgba(255,255,255,.12); }
+.aba-nivel { display: flex; align-items: center; gap: 6px; flex: 1; justify-content: center; padding: 10px 12px; border-bottom: 2px solid transparent; }
+.aba-nivel.ativa { border-bottom-color: #ff1f2d; }
+.aba-nivel button { border: 0; background: none; color: var(--suave); font: 600 14px "Instrument Sans", sans-serif; padding: 0; cursor: pointer; }
+.aba-nivel.ativa > button:first-child { color: var(--creme); }
+.aba-nivel .marcados { background: var(--creme); color: var(--tinta); border-radius: 999px; padding: 2px 8px; font-size: 11px; }
+.filtros-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.filtros-meta label { display: grid; gap: 4px; font-size: 12px; color: var(--suave); }
+.teste .tabela.utm table { border-collapse: separate; border-spacing: 0; }
+.teste .tabela.utm th, .teste .tabela.utm td { white-space: nowrap; text-align: right; min-width: 0; }
+.teste .tabela.utm .f1, .teste .tabela.utm .f2, .teste .tabela.utm .f3 { position: sticky; z-index: 1; background: #161214; text-align: left; }
+.teste .tabela.utm .f1 { left: 0; width: 44px; min-width: 44px; }
+.teste .tabela.utm .f2 { left: 44px; width: 104px; min-width: 104px; }
+.teste .tabela.utm .f3 { left: 148px; width: 200px; min-width: 200px; max-width: 200px; white-space: normal; border-right: 1px solid rgba(255,255,255,.12); }
+.teste .tabela.utm .f1 input { width: 16px; height: 16px; accent-color: #ff1f2d; cursor: pointer; }
+.teste .tabela.utm tr.marcada td { background: #2a2024; }
+.teste .tabela.utm tfoot td { border-top: 1px solid rgba(255,255,255,.2); font-weight: 600; }
+.teste .tabela.utm td small { display: block; color: var(--suave); }
+.link-nivel { border: 0; background: none; padding: 0; color: var(--creme); font: 600 13px "Instrument Sans", sans-serif; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.situacao::before { content: '○ '; color: var(--suave); }
+.situacao.on::before { content: '● '; color: #3ecf7a; }
+.utm .pos { color: #3ecf7a; }
+.utm .neg { color: #ff6b6b; }
+@media (max-width: 700px) { .teste .tabela.utm .f1, .teste .tabela.utm .f2, .teste .tabela.utm .f3 { position: static; } }

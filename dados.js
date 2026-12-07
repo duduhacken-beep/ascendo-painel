@@ -1,4 +1,4 @@
-import { exemplos } from './exemplos.js?v=2';
+import { exemplos } from './exemplos.js?v=4';
 // Chave publicável: pode ficar no site. O acesso é barrado no banco (RLS + tabela membros).
 const URL_SB = 'https://dbtfrsmsvzvpxiwqlsli.supabase.co';
 const CHAVE = 'sb_publishable_jzOCEfyE4Zbx4SdyJVF1VQ_gD0jCcvi';
