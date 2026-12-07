@@ -313,7 +313,8 @@ export function emTeste(tela, ctx) {
   };
 
   tela.innerHTML = `
-    <div class="topo"><h1>Ofertas em teste</h1><span class="selo">O painel só recomenda: nada é movido nem pausado</span></div>
+    <div class="topo"><h1>Ofertas em teste</h1><span class="selo">O painel só recomenda: nada é movido nem pausado</span><button type="button" class="btn quieto" data-exemplos>${ctx.exemplo ? 'Voltar às ofertas reais' : 'Ver exemplos'}</button></div>
+    ${ctx.exemplo ? '<div class="diagnostico alerta" role="status"><b>Exemplos com dados inventados</b><span>Uma oferta ruim, uma média e uma boa, só para entender a aba. Nada aqui é salvo.</span></div>' : ''}
     ${lista.map(oferta).join('') || '<p class="vazio">Nenhuma oferta na coluna Em teste. Arraste uma em Produção.</p>'}`;
 
   const ligar = (el, x) => {
@@ -347,4 +348,5 @@ export function emTeste(tela, ctx) {
     };
   };
   tela.querySelectorAll('[data-oferta]').forEach(el => ligar(el, lista.find(x => x.c.id === el.dataset.oferta)));
+  tela.querySelector('[data-exemplos]').onclick = ctx.alternar;
 }

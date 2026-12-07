@@ -3,7 +3,8 @@ import { analise as telaAnalise } from './analise.js?v=10';
 import { cpaDaOferta } from './tracker.js?v=10';
 import { tarefas as telaTarefas } from './tarefas.js?v=9';
 import { despesas as telaDespesas } from './despesas.js?v=9';
-import { avaliar, emTeste } from './emteste.js?v=5';
+import { avaliar, emTeste } from './emteste.js?v=6';
+import { exemplos } from './exemplos.js?v=2';
 import { gastosComMeta } from './rastreamento.js?v=2';
 import { abertura, prepararLogin } from './entrada.js?v=9';
 import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=9';
@@ -351,7 +352,19 @@ const analise = tela => telaAnalise(tela, {
 });
 
 /* ---------- Ofertas em teste ---------- */
-const ofertasTeste = tela => emTeste(tela, {
+let verExemplos = false;
+const alternarExemplos = () => { verExemplos = !verExemplos; render(); };
+// exemplos para a equipe entender a aba: vivem só na tela, nada vai para o banco
+function telaExemplos(tela) {
+  const ex = exemplos(n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10));
+  const metasEx = Object.fromEntries(ex.config.map(c => [c.id.slice(5), c.dados]));
+  const nada = () => avisar('Exemplo: nada é salvo');
+  const recusa = async () => { throw new Error('Exemplo: nada é salvo'); };
+  emTeste(tela, { cartoes: ex.cartoes, vendas: ex.vendas, gastos: gastosComMeta([], metasEx), impostos: {}, metas: metasEx, eventos: ex.eventos,
+    db: { salvar: recusa, sincronizarMeta: recusa }, avisar, falhou: nada, abrir: nada, exemplo: true, alternar: alternarExemplos });
+}
+const ofertasTeste = tela => verExemplos ? telaExemplos(tela) : emTeste(tela, {
+  alternar: alternarExemplos,
   cartoes, vendas, gastos: gastosTodos, impostos, metas, eventos, db, avisar, falhou, abrir: abrirCartao,
   salvouMeta: linha => { metas = { ...metas, [linha.id.slice(5)]: linha.dados }; juntarGastos(); render(); },
   recarregar: async () => { await carregar(); render(); },
