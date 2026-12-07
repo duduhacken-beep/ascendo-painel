@@ -1,6 +1,6 @@
 // Tela de Análise. Recebe o contexto do app para não depender de variáveis globais.
 import { esc, formaFunil } from './regras.js?v=9';
-import { agrupar, codigo, cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js?v=9';
+import { agrupar, codigo, cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js?v=10';
 
 const filtro = { periodo: '7', moeda: 'BRL', produto: '', fonte: '', oferta: '' };
 const hojeMenos = n => new Date(Date.now() - n * 864e5).toLocaleDateString('sv-SE');
@@ -42,7 +42,7 @@ export function analise(tela, ctx) {
   const ofertas = [['', 'Nenhuma oferta'], ...cartoes.map(c => [c.id, c.titulo])];
 
   tela.innerHTML = `
-    <div class="topo"><h1>Análise</h1><span class="selo alerta">Meta ainda não conectada: gastos e cliques são lançados à mão</span></div>
+    <div class="topo"><h1>Análise</h1><span class="selo alerta">Meta ainda não conectada: lance à mão ou importe a planilha em Ofertas em teste</span></div>
     <div class="filtros">
       <div class="pilulas" role="group" aria-label="Período">${[['1', 'Hoje'], ['7', '7 dias'], ['30', '30 dias'], ['tudo', 'Tudo']].map(([v, n]) => `<button type="button" data-periodo="${v}" aria-pressed="${filtro.periodo === v}">${n}</button>`).join('')}</div>
       ${sel('moeda', 'Moeda', [['BRL', 'Em reais'], ['USD', 'Em dólares']])}
@@ -84,7 +84,7 @@ export function analise(tela, ctx) {
     </div>
     <h2>Gastos lançados</h2>
     <div class="tabela vidro"><table><thead><tr><th>Dia</th><th>Tipo</th><th>Valor</th><th>Oferta</th><th></th></tr></thead><tbody>
-      ${[...gastos].sort((a, b) => String(b.dia).localeCompare(a.dia)).slice(0, 30).map(g => `<tr><td>${esc(g.dia.split('-').reverse().join('/'))}</td><td>${{ anuncio: 'Anúncio', despesa: 'Despesa', produto: 'Produto' }[g.tipo]}</td><td>${g.moeda === 'BRL' ? 'R$' : 'US$'} ${Number(g.valor).toFixed(2)}</td><td>${esc(nomeOferta(g.oferta_id))}</td><td><button type="button" class="btn quieto perigo" data-apagar-gasto="${esc(g.id)}">Apagar</button></td></tr>`).join('') || '<tr><td colspan="5">Nenhum gasto lançado.</td></tr>'}
+      ${gastos.filter(g => !g.importado).sort((a, b) => String(b.dia).localeCompare(a.dia)).slice(0, 30).map(g => `<tr><td>${esc(g.dia.split('-').reverse().join('/'))}</td><td>${{ anuncio: 'Anúncio', despesa: 'Despesa', produto: 'Produto' }[g.tipo]}</td><td>${g.moeda === 'BRL' ? 'R$' : 'US$'} ${Number(g.valor).toFixed(2)}</td><td>${esc(nomeOferta(g.oferta_id))}</td><td><button type="button" class="btn quieto perigo" data-apagar-gasto="${esc(g.id)}">Apagar</button></td></tr>`).join('') || '<tr><td colspan="5">Nenhum gasto lançado.</td></tr>'}
     </tbody></table></div>`;
 
   const q = s => tela.querySelector(s), todos = s => tela.querySelectorAll(s);

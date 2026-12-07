@@ -1,3 +1,4 @@
+import { exemplos } from './exemplos.js?v=2';
 // Chave publicável: pode ficar no site. O acesso é barrado no banco (RLS + tabela membros).
 const URL_SB = 'https://dbtfrsmsvzvpxiwqlsli.supabase.co';
 const CHAVE = 'sb_publishable_jzOCEfyE4Zbx4SdyJVF1VQ_gD0jCcvi';
@@ -15,6 +16,9 @@ function banco() {
     async salvar(tabela, linha) { return erro(await sb.from(tabela).upsert({ ...linha, atualizado_em: new Date().toISOString() }).select().single()); },
     async apagar(tabela, id) { erro(await sb.from(tabela).delete().eq('id', id)); },
     async segredos() { return erro(await sb.rpc('status_segredos')); },
+    // as duas abaixo dependem da parte do servidor (pasta servidor/); sem ela, a lista vem vazia
+    async eventos() { const r = await sb.from('eventos_dia').select('*').order('dia', { ascending: false }); return r.data || []; },
+    async sincronizarMeta() { erro(await sb.functions.invoke('meta-sync')); },
     async ultimasVendas() { return erro(await sb.from('vendas').select('*').order('recebido_em', { ascending: false }).limit(1000)); },
     async salvarSegredo(p_nome, p_valor) { erro(await sb.rpc('salvar_segredo', { p_nome, p_valor })); },
     aoMudar(fn) { sb.channel('painel').on('postgres_changes', { event: '*', schema: 'public' }, fn).subscribe(); },
@@ -33,6 +37,9 @@ function demo() {
     gastos: [{ id: 'g1', dia: dias(1), tipo: 'anuncio', valor: 20, moeda: 'BRL', cliques: 40, oferta_id: '3' }], config: [],
     contas: [{ id: 'c1', tipo: 'Conta de anúncio', nome: 'Conta de exemplo', status: 'pronta', responsavel: 'Eduardo' }],
   };
+  const ex = exemplos(dias);
+  t.cartoes.push(...ex.cartoes);
+  t.config.push(...ex.config);
   let segredos = [];
   let dentro = !location.search.includes('login'); // ?demo&login mostra a tela de entrada
   return {
@@ -41,7 +48,9 @@ function demo() {
     async salvar(n, l) { l = { ...l, id: l.id || crypto.randomUUID() }; const i = t[n].findIndex(x => x.id === l.id); i < 0 ? t[n].push(l) : (t[n][i] = l); return structuredClone(l); },
     async apagar(n, id) { t[n] = t[n].filter(x => x.id !== id); },
     async segredos() { return segredos; },
-    async ultimasVendas() { return [{ pedido_id: 'd1', evento: 'purchase_approved', status: 'paid', produto: 'Produto de exemplo', valor: 29.9, taxas: 3.98, moeda: 'BRL', pagamento: 'pix', utm_source: 'meta', utm_campaign: '3', recebido_em: new Date().toISOString() }]; },
+    async eventos() { return ex.eventos; },
+    async sincronizarMeta() { throw new Error('demo'); },
+    async ultimasVendas() { return [{ pedido_id: 'd1', evento: 'purchase_approved', status: 'paid', produto: 'Produto de exemplo', valor: 29.9, taxas: 3.98, moeda: 'BRL', pagamento: 'pix', utm_source: 'meta', utm_campaign: '3', recebido_em: new Date().toISOString() }, ...ex.vendas]; },
     async salvarSegredo(nome, v) { segredos = segredos.filter(s => s.nome !== nome); if (v) segredos.push({ nome, atualizado_em: new Date().toISOString() }); },
     aoMudar() {},
   };

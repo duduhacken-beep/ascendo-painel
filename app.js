@@ -1,8 +1,10 @@
-import { db, URL_WEBHOOK } from './dados.js?v=11';
-import { analise as telaAnalise } from './analise.js?v=9';
-import { cpaDaOferta } from './tracker.js?v=9';
+import { db, URL_WEBHOOK } from './dados.js?v=17';
+import { analise as telaAnalise } from './analise.js?v=10';
+import { cpaDaOferta } from './tracker.js?v=10';
 import { tarefas as telaTarefas } from './tarefas.js?v=9';
 import { despesas as telaDespesas } from './despesas.js?v=9';
+import { avaliar, emTeste } from './emteste.js?v=5';
+import { gastosComMeta } from './rastreamento.js?v=2';
 import { abertura, prepararLogin } from './entrada.js?v=9';
 import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=9';
 
@@ -21,7 +23,7 @@ const comLista = (dados, v) => ({ lista: v === 'orderbumps' ? 'observacao' : v, 
 const STATUS = { aquecendo: 'Aquecendo', pronta: 'Pronta', em_uso: 'Em uso', restrita: 'Restrita', bloqueada: 'Bloqueada' };
 const TIPOS = ['BM', 'Conta de anúncio', 'Página', 'Perfil', 'Pixel', 'Domínio'];
 
-let cartoes = [], contas = [], vendas = [], gastos = [], impostos = {}, lista_tarefas = [], lista_despesas = [], busca = '';
+let cartoes = [], contas = [], vendas = [], gastos = [], impostos = {}, lista_tarefas = [], lista_despesas = [], busca = '', metas = {}, eventos = [], gastosTodos = [];
 // o que cada um já viu fica no próprio navegador
 const visto = () => localStorage.getItem('avisos_vistos') || '';
 const novas = () => vendas.filter(v => v.recebido_em > visto());
@@ -39,12 +41,17 @@ const falhou = e => { console.error(e); avisar('Não salvou: ' + (e.message || '
 
 async function carregar() {
   let config;
-  [cartoes, contas, vendas, gastos, config] = await Promise.all([db.listar('cartoes'), db.listar('contas'), db.ultimasVendas(), db.listar('gastos'), db.listar('config')]);
+  [cartoes, contas, vendas, gastos, config, eventos] = await Promise.all([db.listar('cartoes'), db.listar('contas'), db.ultimasVendas(), db.listar('gastos'), db.listar('config'), db.eventos()]);
+  metas = Object.fromEntries(config.filter(c => c.id.startsWith('meta:')).map(c => [c.id.slice(5), c.dados]));
+  juntarGastos();
   impostos = config.find(c => c.id === 'impostos')?.dados || {};
   lista_tarefas = config.filter(c => c.id.startsWith('tarefa:') && !c.dados.apagada);
   lista_despesas = config.filter(c => c.id.startsWith('despesa:') && !c.dados.apagada);
   contarNovas();
 }
+
+// o resto do painel enxerga a mídia importada como gasto
+const juntarGastos = () => (gastosTodos = gastosComMeta(gastos, metas));
 
 /* ---------- campos ---------- */
 const campo = (nome, rotulo, v, extra = '') => `<label>${rotulo}<input name="${nome}" value="${esc(v)}" ${extra}></label>`;
@@ -338,9 +345,17 @@ function abrirCartao(c) {
 
 /* ---------- Análise ---------- */
 const analise = tela => telaAnalise(tela, {
-  cartoes, vendas, gastos, impostos, db, avisar, falhou,
-  salvou: (tabela, linha) => { if (tabela === 'gastos') gastos = [...gastos.filter(x => x.id !== linha.id), linha]; else impostos = linha.dados; render(); },
-  apagou: (tabela, id) => { gastos = gastos.filter(x => x.id !== id); render(); },
+  cartoes, vendas, gastos: gastosTodos, impostos, db, avisar, falhou,
+  salvou: (tabela, linha) => { if (tabela === 'gastos') gastos = [...gastos.filter(x => x.id !== linha.id), linha]; else impostos = linha.dados; juntarGastos(); render(); },
+  apagou: (tabela, id) => { gastos = gastos.filter(x => x.id !== id); juntarGastos(); render(); },
+});
+
+/* ---------- Ofertas em teste ---------- */
+const ofertasTeste = tela => emTeste(tela, {
+  cartoes, vendas, gastos: gastosTodos, impostos, metas, eventos, db, avisar, falhou, abrir: abrirCartao,
+  salvouMeta: linha => { metas = { ...metas, [linha.id.slice(5)]: linha.dados }; juntarGastos(); render(); },
+  recarregar: async () => { await carregar(); render(); },
+  salvou: linha => { cartoes = [...cartoes.filter(x => x.id !== linha.id), linha]; render(); },
 });
 
 /* ---------- Contingência ---------- */
@@ -393,10 +408,11 @@ function abrirConta(c) {
 /* ---------- Notificações ---------- */
 function notificacoes(tela) {
   const antes = visto();
-  const cpas = cartoes.filter(c => ['teste', 'escalaveis'].includes(c.lista)).map(c => ({ c, o: cpaDaOferta(c, vendas, gastos) }));
+  const cpas = cartoes.filter(c => ['teste', 'escalaveis'].includes(c.lista)).map(c => ({ c, o: cpaDaOferta(c, vendas, gastosTodos) }));
   const a = [...alertas(cartoes, contas),
     ...cpas.filter(x => x.o.acima).map(x => ({ texto: `CPA acima do máximo em "${x.c.titulo}": ${x.o.real.toFixed(2)} contra ${x.o.max.valor.toFixed(2)}`, cartao: x.c.id })),
-    ...cpas.filter(x => x.o.semVenda && Number(x.c.dados?.corte_gasto) > 0 && x.o.gasto >= Number(x.c.dados.corte_gasto)).map(x => ({ texto: `"${x.c.titulo}" gastou ${x.o.gasto.toFixed(2)} sem venda`, cartao: x.c.id }))];
+    ...cpas.filter(x => x.o.semVenda && Number(x.c.dados?.corte_gasto) > 0 && x.o.gasto >= Number(x.c.dados.corte_gasto)).map(x => ({ texto: `"${x.c.titulo}" gastou ${x.o.gasto.toFixed(2)} sem venda`, cartao: x.c.id })),
+    ...cartoes.filter(c => c.lista === 'teste').map(c => ({ c, d: avaliar(c, vendas, gastosTodos, impostos).diagnostico })).filter(x => ['Pausar', 'Revisar'].includes(x.d.estado)).map(x => ({ texto: `${x.d.estado} "${x.c.titulo}": ${x.d.motivo}`, ir: 'teste' }))];
   const quando = d => new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
   tela.innerHTML = `
     <div class="topo"><h1>Notificações</h1></div>
@@ -447,7 +463,7 @@ const despesas = tela => telaDespesas(tela, {
   lista: lista_despesas, db, avisar, falhou,
   salvou: linha => { lista_despesas = [...lista_despesas.filter(x => x.id !== linha.id), ...(linha.dados.apagada ? [] : [linha])]; render(); },
 });
-const TELAS = { producao, tarefas, despesas, analise, contingencia, notificacoes, config };
+const TELAS = { producao, teste: ofertasTeste, tarefas, despesas, analise, contingencia, notificacoes, config };
 const atual = () => (TELAS[location.hash.slice(1)] ? location.hash.slice(1) : 'producao');
 
 async function render() {

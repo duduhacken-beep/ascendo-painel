@@ -290,3 +290,51 @@ tbody tr:hover { background: var(--vidro2); }
 .grafico { display: grid; gap: 6px; }
 .grafico svg { width: 100%; max-width: 420px; height: auto; }
 .grafico p { color: var(--suave); font-size: 12px; margin: 0; }
+
+.teste { flex: none; padding: 0; border-left: 3px solid var(--linha); }
+.teste.bom { border-left-color: var(--bom); }
+.teste.alerta { border-left-color: var(--alerta); }
+.teste.ruim { border-left-color: var(--ruim); }
+.teste > summary { display: grid; grid-template-columns: minmax(180px, 1.6fr) 150px repeat(4, minmax(90px, 1fr)); gap: 14px; align-items: center; padding: 14px 18px; list-style: none; color: var(--creme); margin: 0; }
+.teste > summary::-webkit-details-marker { display: none; }
+.teste > summary:hover { background: var(--vidro2); }
+.teste > summary .selo { justify-self: start; }
+.teste summary b { display: block; font: 700 16px "Bricolage Grotesque", sans-serif; }
+.teste summary small { color: var(--suave); font: 400 12px "Instrument Sans", sans-serif; }
+.teste .nome b::before { content: "▸ "; color: var(--suave); }
+.teste[open] .nome b::before { content: "▾ "; }
+.teste > :not(summary) { margin: 14px 18px 0; }
+.teste > :last-child { margin-bottom: 18px; }
+.teste textarea[readonly] { font-size: 12px; min-height: 0; }
+.teste > p.selo { display: inline-block; }
+@media (max-width: 1100px) { .teste > summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.teste form { display: grid; gap: 16px; }
+.diagnostico { display: grid; gap: 2px; padding: 14px 16px; border-radius: 14px; background: var(--vidro2); border-left: 3px solid var(--suave); }
+.diagnostico b { font: 700 20px "Bricolage Grotesque", sans-serif; }
+.diagnostico.bom { border-color: var(--bom); }
+.diagnostico.alerta { border-color: var(--alerta); }
+.diagnostico.ruim { border-color: var(--ruim); }
+.teste tbody tr { cursor: default; }
+.teste .funil { height: 150px; }
+.teste .tabela td:first-child { white-space: normal; min-width: 150px; }
+
+.corpo-oferta, .corpo-oferta > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
+.corpo-oferta .vazio { margin: 0; }
+.acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.acoes label.btn { display: inline-block; color: var(--creme); }
+.explica { margin: 0; color: var(--suave); max-width: 90ch; }
+.explica b { color: var(--creme); }
+.avisos-oferta { margin: 0; padding: 12px 16px 12px 32px; border: 1px solid rgba(250,178,25,.35); border-radius: 14px; }
+.graficos-dia { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.colunas-dia { margin: 0; display: grid; gap: 6px; }
+.colunas-dia small, .colunas-dia footer { color: var(--suave); font-size: 12px; }
+.colunas-dia > div { height: 110px; display: flex; gap: 2px; align-items: flex-end; border-bottom: 1px solid var(--linha); }
+.colunas-dia i { flex: 1; height: calc(var(--h) * 100%); min-height: 1px; background: var(--chama); border-radius: 4px 4px 0 0; }
+.colunas-dia footer { display: flex; justify-content: space-between; }
+.calor { display: grid; grid-template-columns: 34px repeat(24, minmax(0, 1fr)); gap: 2px; align-items: center; }
+.calor small { color: var(--suave); font-size: 11px; white-space: nowrap; }
+.calor i { aspect-ratio: 1; border-radius: 3px; background: rgb(255 27 32 / calc(.05 + var(--v) * .95)); }
+.campanha > summary { color: var(--creme); }
+.teste .campanha summary b { display: inline; }
+.nivel-anuncio { padding-left: 22px; color: var(--suave); }
+.nivel-conjunto { font-weight: 600; }

@@ -54,7 +54,7 @@ export function cpaDaOferta(c, vendas, gastos) {
 // link para o anúncio: os {{...}} são preenchidos pela própria Meta
 export function linkUTM(pagina, c) {
   const u = new URL(pagina);
-  const extra = `utm_source=meta&utm_medium={{adset.name}}&utm_campaign=${codigo(c)}&utm_content={{ad.name}}`;
+  const extra = `utm_source=meta&utm_medium={{adset.name}}|{{adset.id}}&utm_campaign=${codigo(c)}&utm_content={{ad.name}}|{{ad.id}}&utm_term={{campaign.name}}|{{campaign.id}}`;
   u.search = u.search ? u.search + '&' + extra : '?' + extra;
   return u.origin + u.pathname + u.search.replace(/%7B/gi, '{').replace(/%7D/gi, '}') + u.hash;
 }
