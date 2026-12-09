@@ -364,3 +364,10 @@ tbody tr:hover { background: var(--vidro2); }
 .utm .pos { color: #3ecf7a; }
 .utm .neg { color: #ff6b6b; }
 @media (max-width: 700px) { .teste .tabela.utm .f1, .teste .tabela.utm .f2, .teste .tabela.utm .f3 { position: static; } }
+
+/* Orçamento */
+.solto { flex: none; }
+.sankey { overflow-x: auto; margin-top: 12px; }
+.sankey svg { display: block; width: 100%; min-width: 640px; max-width: 1000px; height: auto; margin: 0 auto; }
+.numero.neg, td.neg { color: var(--ruim); }
+td.pos { color: var(--bom); }

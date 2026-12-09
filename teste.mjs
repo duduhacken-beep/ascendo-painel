@@ -5,7 +5,7 @@ import { cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js';
 import { avaliar } from './emteste.js';
 import { gastosComMeta, juntarPlanilha, lerPlanilha, mapaDeCalor, numeroDe, pagamentos, pixel, porNivel } from './rastreamento.js';
 import { exemplos } from './exemplos.js';
-import { totalMensal } from './despesas.js';
+import { fluxo, saldo, totalMensal } from './orcamento.js';
 
 assert.deepEqual(cpaMaximo(9.9, 'EUA'), { valor: 8.71, moeda: 'US$' });
 assert.deepEqual(cpaMaximo(9.9, 'Equador'), { valor: 7.77, moeda: 'US$' });
@@ -47,6 +47,14 @@ assert.equal(linkUTM('https://exemplo.com/p?a=1', card), 'https://exemplo.com/p?
 const fixas = [{ valor: '30', moeda: 'BRL', ciclo: 'mensal' }, { valor: '120', moeda: 'BRL', ciclo: 'anual' }, { valor: '99', moeda: 'BRL', ciclo: 'mensal', inativa: 'sim' }, { valor: '7', moeda: 'USD', ciclo: 'mensal' }];
 assert.equal(totalMensal(fixas, 'BRL'), 40);
 assert.equal(totalMensal(fixas, 'USD'), 7);
+const mov = (tipo, categoria, valor, data = '2026-12-02', moeda = 'BRL') => ({ tipo, categoria, valor, data, moeda });
+const movs = [mov('entrada', 'Ajuste de saldo', '500', '2026-11-01'), mov('entrada', 'Vendas', '100.10'), mov('entrada', 'Vendas', '0.20'), mov('saida', 'Anúncios', '40'), mov('saida', 'Gastos fixos', '90'), mov('saida', 'Outros', '9', '2026-12-02', 'USD')];
+assert.equal(saldo(movs, 'BRL'), 470.3); // o saldo soma tudo, inclusive o ajuste
+assert.equal(saldo(movs, 'USD'), -9);
+const fl = fluxo(movs, 'BRL', '2026-12');
+assert.deepEqual([fl.totalEntradas, fl.totalSaidas], [100.3, 130]);
+assert.deepEqual(fl.saidas, [['Gastos fixos', 90], ['Anúncios', 40]]); // maior primeiro
+assert.equal(fluxo(movs, 'BRL', '2026-11').totalEntradas, 0); // ajuste de saldo não é entrada do mês
 const t = (dados, vs, gasto) => avaliar({ ...card, dados: { pais: 'Brasil', ticket: 29.9, inicio_teste: '2026-11-28', ...dados } }, vs, gasto ? [{ dia: '2026-11-30', tipo: 'anuncio', valor: gasto, moeda: 'BRL', oferta_id: card.id }] : [], {}, hoje);
 const semParam = t({}, [], 0);
 assert.equal(semParam.equilibrio, 25.92);

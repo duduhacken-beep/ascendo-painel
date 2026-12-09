@@ -1,0 +1,197 @@
+// Aba Orçamento: caixa da operação, lançado à mão. Não entra no lucro da Análise e não converte câmbio.
+import { esc } from './regras.js?v=9';
+
+const CICLOS = [['mensal', 'Mensal'], ['anual', 'Anual']];
+const QUEM = [['ambos', 'Os dois'], ['Eduardo', 'Eduardo'], ['Kaio', 'Kaio']];
+const MOEDAS = [['BRL', 'R$'], ['USD', 'US$']];
+const TIPOS = [['saida', 'Saída'], ['entrada', 'Entrada']];
+const AJUSTE = 'Ajuste de saldo';
+const CATEGORIAS = { entrada: ['Vendas', 'Aporte', 'Outros'], saida: ['Gastos fixos', 'Anúncios', 'Ferramentas', 'Produto', 'Taxas e impostos', 'Outros'] };
+
+const centavos = n => Math.round(n * 100) / 100;
+const somar = lista => centavos(lista.reduce((t, x) => t + Number(x.valor), 0));
+
+// quanto pesa por mês: anual dividido por 12, inativa fora
+export const totalMensal = (lista, moeda) => lista
+  .filter(d => d.moeda === moeda && !d.inativa)
+  .reduce((soma, d) => soma + Number(d.valor) / (d.ciclo === 'anual' ? 12 : 1), 0);
+
+export const saldo = (movs, moeda) => centavos(movs
+  .filter(m => m.moeda === moeda)
+  .reduce((t, m) => t + (m.tipo === 'entrada' ? 1 : -1) * Number(m.valor), 0));
+
+// entradas e saídas do mês por categoria; ajuste de saldo corrige o caixa, não é movimento do mês
+export function fluxo(movs, moeda, mes) {
+  const doMes = movs.filter(m => m.moeda === moeda && m.data?.startsWith(mes) && m.categoria !== AJUSTE);
+  const lado = tipo => {
+    const l = doMes.filter(m => m.tipo === tipo);
+    return [[...new Set(l.map(m => m.categoria))].map(c => [c, somar(l.filter(m => m.categoria === c))]).sort((a, b) => b[1] - a[1]), somar(l)];
+  };
+  const [entradas, totalEntradas] = lado('entrada'), [saidas, totalSaidas] = lado('saida');
+  return { entradas, saidas, totalEntradas, totalSaidas };
+}
+
+const din = (n, moeda) => `${n < 0 ? '− ' : ''}${moeda === 'BRL' ? 'R$' : 'US$'} ${Math.abs(Number(n)).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const rotulo = (lista, v) => lista.find(x => x[0] === v)?.[1] || '—';
+const hoje = () => new Date().toLocaleDateString('sv-SE'); // AAAA-MM-DD no fuso do navegador
+const nomeMes = m => new Date(m + '-15T12:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+const dataBR = d => (d ? d.split('-').reverse().join('/') : '—');
+
+// Sankey: entradas à esquerda, o mês no meio, destino à direita. O nome de cada faixa vai escrito, não depende de cor.
+function sankey({ entradas, saidas, totalEntradas, totalSaidas }, moeda) {
+  const total = Math.max(totalEntradas, totalSaidas);
+  if (!total) return '<p class="vazio">Nenhuma movimentação neste mês.</p>';
+  const sobra = centavos(totalEntradas - totalSaidas);
+  const esq = [...entradas.map(([n, v]) => [n, v, 'var(--bom)']), ...(sobra < 0 ? [['Saldo cobriu', -sobra, 'var(--ruim)']] : [])];
+  const dir = [...saidas.map(([n, v]) => [n, v, 'var(--chama)']), ...(sobra > 0 ? [['Sobrou', sobra, 'var(--bom)']] : [])];
+  const W = 900, VAO = 16, BARRA = 12, XE = 180, XM = 444, XD = 708;
+  const util = 240, H = util + VAO * (Math.max(esq.length, dir.length) - 1) + 24;
+  const lado = (itens, x, esquerda) => {
+    let y = 12 + (H - 24 - util - VAO * (itens.length - 1)) / 2, meio = (H - util) / 2;
+    return itens.map(([nome, v, cor]) => {
+      const h = Math.max(v / total * util, 1.5), y0 = y, m0 = meio;
+      y += h + VAO; meio += v / total * util;
+      const [x1, a, x2, b] = esquerda ? [x + BARRA, y0, XM, m0] : [XM + BARRA, m0, x, y0];
+      const c = (x1 + x2) / 2;
+      return `<g><title>${esc(nome)}: ${din(v, moeda)}</title>
+        <path d="M${x1} ${a}C${c} ${a} ${c} ${b} ${x2} ${b}v${h}C${c} ${b + h} ${c} ${a + h} ${x1} ${a + h}Z" fill="${cor}" opacity=".28"/>
+        <rect x="${x}" y="${y0}" width="${BARRA}" height="${h}" rx="3" fill="${cor}"/>
+        <text x="${esquerda ? x - 8 : x + BARRA + 8}" y="${y0 + h / 2 + 4}" text-anchor="${esquerda ? 'end' : 'start'}" fill="var(--creme)" font-size="13">${esc(nome)}<tspan ${h > 30 ? `x="${esquerda ? x - 8 : x + BARRA + 8}" dy="16"` : 'dx="6"'} fill="var(--suave)" font-size="12">${din(v, moeda)}</tspan></text></g>`;
+    }).join('');
+  };
+  const resumo = [...esq, ...dir].map(([n, v]) => `${n} ${din(v, moeda)}`).join(', ');
+  return `<div class="sankey"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Fluxo do mês: ${esc(resumo)}">
+    ${lado(esq, XE, true)}${lado(dir, XD, false)}<rect x="${XM}" y="${(H - util) / 2}" width="${BARRA}" height="${util}" rx="3" fill="var(--suave)"/></svg></div>`;
+}
+
+// o que está escolhido na tela sobrevive ao redesenho
+const ver = { moeda: 'BRL', mes: '', todos: false, categoria: '' };
+
+// ponytail: cada despesa fixa ("despesa:...") e movimentação ("mov:...") é uma linha de `config`;
+// apagar só marca `apagada`.
+export function orcamento(tela, { fixas, movs, db, salvou, falhou, avisar }) {
+  const { moeda } = ver, mes = ver.mes || hoje().slice(0, 7);
+  const dados = movs.map(x => x.dados);
+  const f = fluxo(dados, moeda, mes);
+  const fixo = totalMensal(fixas.map(x => x.dados), moeda), sobra = centavos(f.totalEntradas - fixo), caixa = saldo(dados, moeda);
+  const meses = [...new Set([hoje().slice(0, 7), mes, ...dados.map(m => m.data?.slice(0, 7)).filter(Boolean)])].sort().reverse();
+  const categorias = [...new Set(dados.map(m => m.categoria))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const extrato = movs.filter(({ dados: m }) => m.moeda === moeda && (ver.todos || m.data?.startsWith(mes)) && (!ver.categoria || m.categoria === ver.categoria))
+    .sort((a, b) => b.dados.data.localeCompare(a.dados.data));
+  const ordem = fixas.filter(x => x.dados.moeda === moeda).sort((a, b) => !!a.dados.inativa - !!b.dados.inativa || a.dados.nome.localeCompare(b.dados.nome, 'pt-BR'));
+
+  const cartao = (titulo, valor, nota, i, cor = '') => `<article class="bloco vidro" style="--i:${i}"><h3>${titulo}</h3><span class="numero ${cor}">${din(valor, moeda)}</span><p class="vazio">${nota}</p></article>`;
+  const itens = (lista, v) => lista.map(([id, n]) => `<option value="${esc(id)}" ${id === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
+
+  tela.innerHTML = `
+    <div class="topo"><h1>Orçamento</h1>
+      <div class="pilulas" role="group" aria-label="Moeda">${MOEDAS.map(([m, s]) => `<button type="button" data-moeda="${m}" aria-pressed="${m === moeda}">${s}</button>`).join('')}</div>
+      <div class="filtros"><select data-mes aria-label="Mês">${itens(meses.map(m => [m, nomeMes(m)]), mes)}</select></div>
+      <button type="button" class="btn primario" data-nova-mov>Lançar movimentação</button></div>
+    <div class="numeros">
+      ${cartao('Saldo atual', caixa, '<button type="button" class="btn" data-ajustar>Ajustar saldo</button>', 0, caixa < 0 ? 'neg' : '')}
+      ${cartao('Entradas do mês', f.totalEntradas, `saiu ${din(f.totalSaidas, moeda)}`, 1)}
+      ${cartao('Gastos fixos', fixo, 'comprometido por mês', 2)}
+      ${cartao('Livre no mês', sobra, 'entradas menos gastos fixos', 3, sobra < 0 ? 'neg' : '')}
+    </div>
+    <section class="bloco vidro solto"><h2>Para onde vai o dinheiro</h2>${sankey(f, moeda)}</section>
+    <div class="topo"><h2>Gastos fixos</h2><button type="button" class="btn" data-nova-despesa>Novo gasto fixo</button></div>
+    <div class="tabela vidro"><table><thead><tr><th>Nome</th><th>Valor</th><th>Cobrança</th><th>Vence dia</th><th>Quem paga</th><th>Observação</th></tr></thead><tbody>
+      ${ordem.map(({ id, dados: d }) => `<tr data-despesa="${esc(id)}" tabindex="0">
+        <td>${esc(d.nome)} ${d.inativa ? '<span class="selo">Inativa</span>' : ''}</td><td>${din(d.valor, d.moeda)}</td><td>${rotulo(CICLOS, d.ciclo)}</td>
+        <td>${esc(d.dia || '—')}</td><td>${rotulo(QUEM, d.quem)}</td><td>${esc(d.obs || '—')}</td></tr>`).join('') || '<tr><td colspan="6">Nenhum gasto fixo nesta moeda.</td></tr>'}
+    </tbody></table></div>
+    <div class="topo"><h2>Extrato</h2><div class="filtros">
+      <select data-todos aria-label="Período do extrato">${itens([['', 'Mês escolhido'], ['1', 'Todos os meses']], ver.todos ? '1' : '')}</select>
+      <select data-categoria aria-label="Categoria">${itens([['', 'Todas categorias'], ...categorias.map(c => [c, c])], ver.categoria)}</select></div></div>
+    <div class="tabela vidro"><table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Quem</th><th>Valor</th></tr></thead><tbody>
+      ${extrato.map(({ id, dados: m }) => `<tr data-mov="${esc(id)}" tabindex="0">
+        <td>${dataBR(m.data)}</td><td>${esc(m.descricao)}</td><td>${esc(m.categoria)}</td><td>${rotulo(QUEM, m.quem)}</td>
+        <td class="${m.tipo === 'entrada' ? 'pos' : 'neg'}">${m.tipo === 'entrada' ? '+' : '−'} ${din(m.valor, m.moeda)}</td></tr>`).join('') || '<tr><td colspan="5">Nenhuma movimentação. Comece em "Lançar movimentação".</td></tr>'}
+    </tbody></table></div>`;
+
+  const opcoes = (nome, titulo, v, lista) => `<label>${titulo}<select name="${nome}">${itens(lista, v)}</select></label>`;
+  const campo = (nome, titulo, v, extra = '') => `<label>${titulo}<input name="${nome}" value="${esc(v)}" ${extra}></label>`;
+
+  // modal de cadastro, igual para gasto fixo, movimentação e ajuste de saldo
+  const modal = ({ titulo, item, campos, nome, salvarComo, aoMontar }) => {
+    const m = document.querySelector('#modal');
+    m.classList.remove('ficha');
+    m.innerHTML = `<form>
+      <div class="cabeca"><h2 style="margin-right:auto">${titulo}</h2><button type="button" class="btn quieto" data-fechar>Fechar</button></div>
+      <div class="grade">${campos}</div>
+      <footer>${item ? '<button type="button" class="btn quieto perigo" data-apagar>Apagar</button>' : ''}<button class="btn primario">Salvar</button></footer></form>`;
+    const form = m.querySelector('form');
+    const salvar = async mudou => {
+      try { salvou(await db.salvar('config', { id: item?.id || salvarComo + crypto.randomUUID(), dados: { ...item?.dados, ...mudou } })); m.close(); return true; } catch (e) { falhou(e); return false; }
+    };
+    m.querySelector('[data-fechar]').onclick = () => m.close();
+    const apagar = m.querySelector('[data-apagar]');
+    if (apagar) apagar.onclick = () => { if (confirm(`Apagar "${nome}"?`)) salvar({ apagada: true }); };
+    form.onsubmit = async ev => {
+      ev.preventDefault();
+      if (await salvar(Object.fromEntries(new FormData(form)))) avisar('Salvo');
+    };
+    aoMontar?.(form, salvar);
+    m.showModal();
+  };
+
+  const abrirFixa = item => {
+    const d = item?.dados || { moeda };
+    modal({
+      titulo: item ? 'Editar gasto fixo' : 'Novo gasto fixo', item, nome: d.nome, salvarComo: 'despesa:',
+      campos: campo('nome', 'Nome', d.nome, 'required autocomplete="off"') +
+        campo('valor', 'Valor', d.valor, 'type="number" step="0.01" min="0" required') +
+        opcoes('moeda', 'Moeda', d.moeda, MOEDAS) + opcoes('ciclo', 'Cobrança', d.ciclo, CICLOS) +
+        campo('dia', 'Dia do vencimento', d.dia, 'type="number" min="1" max="31"') +
+        opcoes('quem', 'Quem paga', d.quem, QUEM) +
+        opcoes('inativa', 'Situação', d.inativa ? 'sim' : '', [['', 'Ativa'], ['sim', 'Inativa']]) +
+        `<label class="larga">Observação<textarea name="obs" rows="3">${esc(d.obs)}</textarea></label>`,
+    });
+  };
+
+  const abrirMov = item => {
+    const d = item?.dados || { moeda, tipo: 'saida', data: hoje() };
+    const daCategoria = tipo => (d.categoria === AJUSTE ? [AJUSTE] : CATEGORIAS[tipo]).map(c => [c, c]);
+    modal({
+      titulo: item ? 'Editar movimentação' : 'Lançar movimentação', item, nome: d.descricao, salvarComo: 'mov:',
+      campos: campo('descricao', 'Descrição', d.descricao, 'required autocomplete="off"') +
+        opcoes('tipo', 'Tipo', d.tipo, TIPOS) + opcoes('categoria', 'Categoria', d.categoria, daCategoria(d.tipo)) +
+        campo('valor', 'Valor', d.valor, 'type="number" step="0.01" min="0.01" required') +
+        opcoes('moeda', 'Moeda', d.moeda, MOEDAS) +
+        campo('data', 'Data', d.data, 'type="date" required') +
+        opcoes('quem', 'Quem pagou ou recebeu', d.quem, QUEM) +
+        `<label class="larga">Observação<textarea name="obs" rows="3">${esc(d.obs)}</textarea></label>`,
+      aoMontar: form => { form.tipo.onchange = () => { form.categoria.innerHTML = itens(daCategoria(form.tipo.value)); }; },
+    });
+  };
+
+  // o ajuste vira uma linha no extrato com a diferença: o saldo tem uma fonte só
+  const ajustar = () => modal({
+    titulo: 'Ajustar saldo', salvarComo: 'mov:',
+    campos: campo('alvo', `Saldo real hoje em ${rotulo(MOEDAS, moeda)}`, caixa, 'type="number" step="0.01" required'),
+    aoMontar: (form, salvar) => {
+      form.onsubmit = async ev => {
+        ev.preventDefault();
+        const dif = centavos(Number(form.alvo.value) - caixa);
+        if (!dif) return document.querySelector('#modal').close();
+        if (await salvar({ tipo: dif > 0 ? 'entrada' : 'saida', categoria: AJUSTE, descricao: AJUSTE, valor: Math.abs(dif), moeda, data: hoje(), quem: 'ambos' })) avisar('Saldo ajustado');
+      };
+    },
+  });
+
+  const redesenhar = () => orcamento(tela, { fixas, movs, db, salvou, falhou, avisar });
+  tela.querySelectorAll('[data-moeda]').forEach(b => (b.onclick = () => { ver.moeda = b.dataset.moeda; redesenhar(); }));
+  tela.querySelector('[data-mes]').onchange = e => { ver.mes = e.target.value; redesenhar(); };
+  tela.querySelector('[data-todos]').onchange = e => { ver.todos = !!e.target.value; redesenhar(); };
+  tela.querySelector('[data-categoria]').onchange = e => { ver.categoria = e.target.value; redesenhar(); };
+  tela.querySelector('[data-nova-mov]').onclick = () => abrirMov();
+  tela.querySelector('[data-nova-despesa]').onclick = () => abrirFixa();
+  tela.querySelector('[data-ajustar]').onclick = ajustar;
+  const linhas = (atributo, lista, abrir) => tela.querySelectorAll(`[data-${atributo}]`).forEach(tr => {
+    tr.onclick = () => abrir(lista.find(x => x.id === tr.dataset[atributo]));
+    tr.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); tr.click(); } };
+  });
+  linhas('despesa', fixas, abrirFixa);
+  linhas('mov', movs, abrirMov);
+}
