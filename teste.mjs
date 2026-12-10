@@ -1,7 +1,7 @@
 // node teste.mjs
 import assert from 'node:assert/strict';
 import { alertas, cpaMaximo, criterios, enderecoLoja, esc, formaFunil, listaFotos, paragrafos, urlSegura } from './regras.js';
-import { cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js';
+import { cpaDaOferta, daOferta, filtrar, linkUTM, resumo } from './tracker.js';
 import { avaliar } from './emteste.js';
 import { gastosComMeta, juntarPlanilha, lerPlanilha, mapaDeCalor, numeroDe, pagamentos, pixel, porNivel } from './rastreamento.js';
 import { exemplos } from './exemplos.js';
@@ -31,6 +31,21 @@ assert.deepEqual(alertas([], [{ status: 'pronta' }], hoje), []);
 assert.equal(alertas([{ id: '1', lista: 'teste', titulo: 'X', dados: { inicio_teste: '2026-11-20', corte_dias: '7' } }], [{ status: 'bloqueada', nome: 'C' }], hoje).length, 3);
 const v = (status, valor, extra = {}) => ({ status, valor, taxas: 1, moeda: 'BRL', recebido_em: '2026-11-30T10:00:00Z', utm_campaign: 'abcdefgh', ...extra });
 const card = { id: 'abcdefgh-1', titulo: 'X', lista: 'teste', dados: { pais: 'Brasil', ticket: 29.9 } };
+const bella = { ...card, dados: { pais: 'México', ticket: 12.9, teste: { produtos_cakto: 'Kit Taller Completo - Bella Resina\nMétodo FotoImán - Bella Resina' } } };
+const pixDireto = v('waiting_payment', 70, { produto: 'Kit Taller Completo - Bella Resina', pagamento: 'pix', utm_campaign: '' });
+assert.equal(daOferta(pixDireto, bella), true);
+assert.equal(daOferta({ ...pixDireto, produto: '  KIT Taller   Completo - Bella Resina ' }, bella), true);
+assert.equal(daOferta({ ...pixDireto, produto: 'Kit Taller Completo - Outra Oferta' }, bella), false);
+assert.equal(daOferta({ ...pixDireto, utm_campaign: 'outra-oferta' }, bella), false);
+assert.equal(daOferta({ ...pixDireto, produto: '', utm_campaign: 'abcdefgh' }, bella), true);
+assert.equal(daOferta(pixDireto, card), false);
+const pedidosBella = [pixDireto, { ...pixDireto, moeda: 'USD', valor: 12.9, status: 'paid' }];
+assert.equal(filtrar(pedidosBella, [], { moeda: 'USD', oferta: bella.id }, [bella]).vendas.length, 1);
+const todosPedidosBella = filtrar(pedidosBella, [], { todasMoedas: true, oferta: bella.id }, [bella]).vendas;
+assert.equal(todosPedidosBella.length, 2);
+assert.equal(pagamentos(todosPedidosBella.filter(v => v.moeda === 'BRL'))[0].pendentes, 1);
+assert.equal(filtrar(pedidosBella, [], { todasMoedas: true, oferta: bella.id, desde: '2026-12-01' }, [bella]).vendas.length, 0);
+assert.equal(avaliar(bella, pedidosBella, []).vendas, 1); // Pix BRL fica em Pagamentos, fora do resultado USD.
 const f = filtrar([v('paid', 31), v('paid', 31), v('refunded', 31), v('refused', 31), v('paid', 99, { moeda: 'USD' })], [{ dia: '2026-11-30', tipo: 'anuncio', valor: 20, moeda: 'BRL', oferta_id: card.id }], { moeda: 'BRL', oferta: card.id }, [card]);
 const r = resumo(f.vendas, f.gastos, { venda: 10, meta: 5 });
 assert.equal(r.liquido, 60);

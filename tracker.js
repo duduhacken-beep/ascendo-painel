@@ -5,13 +5,19 @@ export const codigo = c => String(c.id).slice(0, 8);
 const diaDe = v => String(v.criado_em || v.recebido_em || v.dia || '').slice(0, 10);
 const soma = (l, f) => l.reduce((t, x) => t + (Number(f(x)) || 0), 0);
 const div = (a, b) => (b > 0 ? a / b : null);
-export const daOferta = (v, c) => String(v.utm_campaign || '').startsWith(codigo(c));
+const nomeProduto = v => String(v || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
+export const daOferta = (v, c) => {
+  const campanha = String(v.utm_campaign || '').trim();
+  if (campanha) return campanha.startsWith(codigo(c));
+  const produto = nomeProduto(v.produto);
+  return !!produto && String(c.dados?.teste?.produtos_cakto || '').split(/\r?\n/).some(p => nomeProduto(p) === produto);
+};
 
 export function filtrar(vendas, gastos, f = {}, cartoes = []) {
   const oferta = cartoes.find(c => c.id === f.oferta);
   const noPeriodo = x => !f.desde || diaDe(x) >= f.desde;
   return {
-    vendas: vendas.filter(v => (v.moeda || 'BRL') === (f.moeda || 'BRL') && noPeriodo(v) && (!f.produto || v.produto === f.produto) && (!f.fonte || (v.utm_source || '') === f.fonte) && (!oferta || daOferta(v, oferta))),
+    vendas: vendas.filter(v => (f.todasMoedas || (v.moeda || 'BRL') === (f.moeda || 'BRL')) && noPeriodo(v) && (!f.produto || v.produto === f.produto) && (!f.fonte || (v.utm_source || '') === f.fonte) && (!oferta || daOferta(v, oferta))),
     gastos: gastos.filter(g => g.moeda === (f.moeda || 'BRL') && noPeriodo(g) && (!oferta || g.oferta_id === oferta.id)),
   };
 }

@@ -1,6 +1,6 @@
 // Aba Ofertas em teste: planejamento, acompanhamento e diagnóstico. Só recomenda: não move cartão nem pausa anúncio.
 import { PAISES, cpaMaximo, diasNoAr, esc, formaFunil } from './regras.js?v=9';
-import { codigo, filtrar, resumo } from './tracker.js?v=10';
+import { codigo, filtrar, resumo } from './tracker.js?v=11';
 import { CORTES_PUBLICO, avisos, doUtm, juntarPlanilha, lerPlanilha, mapaDeCalor, pagamentos, pixel, porDia, porNivel, porPublico } from './rastreamento.js?v=3';
 import { tabelaMeta } from './tabelameta.js?v=1';
 
@@ -163,13 +163,14 @@ export function emTeste(tela, ctx) {
     const medido = m => linhas.reduce((t, l) => t + (Number(l[m]) || 0), 0);
     const a = avaliar(c, vendas, gastos, impostos, new Date(), { impressoes: medido('impressoes'), visitas: nosso('visita') || medido('visitas'), checkouts: nosso('checkout') || medido('checkouts') });
     const daOferta = filtrar(vendas, [], { moeda: a.moeda, oferta: c.id, desde: d.inicio_teste || '' }, [c]).vendas;
+    const pedidos = filtrar(vendas, [], { todasMoedas: true, oferta: c.id, desde: d.inicio_teste || '' }, [c]).vendas;
     const cambio = num(d.teste?.cambio);
     const fator = (meta.moeda === 'BRL' && a.moeda === 'USD' && cambio > 0 ? 1 / cambio : 1) * (1 + (num(impostos.meta) || 0) / 100);
     const regra = { alvo: a.alvo, equilibrio: a.equilibrio, mult: [1, 2, 3].map(i => num(d.teste?.['x' + i]) || i), fator };
     const anuncios = porNivel('anuncio', linhas, daOferta, regra);
     const aMao = gastos.filter(g => g.oferta_id === c.id && g.tipo === 'anuncio' && g.moeda === a.moeda && noTeste(g)).map(g => ({ dia: g.dia, gasto: Number(g.valor), cliques: g.cliques }));
     const dias = porDia(linhas.length ? linhas : aMao, daOferta, linhas.length ? fator : 1);
-    return { c, d, p: d.teste || {}, a, meta, linhas, daOferta, daCasa, regra, anuncios, dias, avisos: linhas.length ? avisos(dias, anuncios, linhas, daOferta) : [] };
+    return { c, d, p: d.teste || {}, a, meta, linhas, daOferta, pedidos, daCasa, regra, anuncios, dias, avisos: linhas.length ? avisos(dias, anuncios, linhas, daOferta) : [] };
   };
 
   const secoes = x => {
@@ -246,8 +247,10 @@ export function emTeste(tela, ctx) {
           <p class="vazio">${px.semUtm} de ${px.pagas} venda(s) sem criativo identificado. Até 15% de diferença o painel trata como normal (ponto de partida, não padrão de mercado).</p>`;
       },
 
-      pagamentos: () => tabela(['Forma', 'Pedidos', 'Aprovadas', 'Aprovação', 'Pendentes', 'Recusadas', 'Abandonos', 'Devolvidas', 'Faturado'],
-        pagamentos(daOferta).map(y => [esc(y.forma), y.pedidos, y.aprovadas, pct(y.aprovacao), y.pendentes, y.recusadas, y.abandonos, y.devolvidas, din(y.valor)]), 'Nenhum pedido recebido da Cakto ainda.'),
+      pagamentos: () => x.pedidos.length ? [...new Set(x.pedidos.map(v => v.moeda || 'BRL'))].sort().map(moeda =>
+        `<h3>Pagamentos em ${esc(moeda)}</h3>` + tabela(['Forma', 'Pedidos', 'Aprovadas', 'Aprovação', 'Pendentes', 'Recusadas', 'Abandonos', 'Devolvidas', 'Faturado'],
+          pagamentos(x.pedidos.filter(v => (v.moeda || 'BRL') === moeda)).map(y => [esc(y.forma), y.pedidos, y.aprovadas, pct(y.aprovacao), y.pendentes, y.recusadas, y.abandonos, y.devolvidas, `${esc(moeda)} ${y.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`]), '')
+      ).join('') + `<p class="vazio">Pedidos sem UTM podem ser associados pelos produtos cadastrados no planejamento. Os cálculos de CPA e resultado usam somente ${esc(a.moeda)}.</p>` : '<p class="vazio">Nenhum pedido recebido da Cakto ainda.</p>',
 
       planejamento: () => `<form data-form="${esc(c.id)}">
           <fieldset><legend>Preço e início</legend><div class="grade">
@@ -259,6 +262,10 @@ export function emTeste(tela, ctx) {
           <fieldset><legend>CPA alvo</legend><div class="grade">
             ${entrada('cpa_alvo', 'CPA alvo por compra (R$ no Brasil, US$ fora)', 'number', p.cpa_alvo)}
           </div><p class="vazio">O valor preenchido define o alvo dos indicadores e alertas. Deixe vazio para calcular pelo CPA de equilíbrio menos a contribuição desejada por pedido.</p></fieldset>
+          <fieldset><legend>Produtos da Cakto</legend>
+            <label>Nomes dos produtos associados (um por linha)<textarea name="produtos_cakto" rows="6">${esc(p.produtos_cakto || '')}</textarea></label>
+            <p class="vazio">Copie os nomes completos da Cakto, incluindo bumps e upsell desta oferta. Pedidos sem UTM de campanha serão associados pelo nome exato do produto. Cadastre cada produto em apenas uma oferta.</p>
+          </fieldset>
           ${CAMPOS.map(([t, l]) => `<fieldset><legend>${t}</legend><div class="grade">${l.map(([n, rotulo, tipo, padrao]) => entrada(n, rotulo, tipo, p[n], padrao)).join('')}</div></fieldset>`).join('')}
           <fieldset><legend>Conferências</legend><div class="grade">${opcoes('medicao', 'Medição conciliada', p.medicao, conferencia)}${opcoes('entrega', 'Página, pagamento e entrega', p.entrega, conferencia)}</div></fieldset>
           <button class="btn primario" style="justify-self:start">Salvar planejamento</button>
