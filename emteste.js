@@ -28,7 +28,7 @@ export function avaliar(c, vendas, gastos, impostos = {}, hoje = new Date(), aut
   const custo = num(p.custos) || 0, pctPerdas = (num(p.perdas) || 0) / 100;
   const semTaxa = ticket > 0 && d.pais ? cpaMaximo(ticket, d.pais)?.valor : null;
   const equilibrio = semTaxa == null ? null : semTaxa * (1 - impVenda) - ticket * pctPerdas - custo;
-  const alvo = equilibrio == null ? null : equilibrio - (num(p.contribuicao) || 0);
+  const alvo = num(p.cpa_alvo) ?? (equilibrio == null ? null : equilibrio - (num(p.contribuicao) || 0));
 
   const midia = (r.anuncios) * (1 + impMeta);
   const cpa = div(midia, pagas.length);
@@ -256,6 +256,9 @@ export function emTeste(tela, ctx) {
             ${entrada('inicio_teste', 'Início do teste', 'date', d.inicio_teste)}
             ${entrada('corte_dias', 'Avaliar após N dias', 'number', d.corte_dias)}
           </div></fieldset>
+          <fieldset><legend>CPA alvo</legend><div class="grade">
+            ${entrada('cpa_alvo', 'CPA alvo por compra (R$ no Brasil, US$ fora)', 'number', p.cpa_alvo)}
+          </div><p class="vazio">O valor preenchido define o alvo dos indicadores e alertas. Deixe vazio para calcular pelo CPA de equilíbrio menos a contribuição desejada por pedido.</p></fieldset>
           ${CAMPOS.map(([t, l]) => `<fieldset><legend>${t}</legend><div class="grade">${l.map(([n, rotulo, tipo, padrao]) => entrada(n, rotulo, tipo, p[n], padrao)).join('')}</div></fieldset>`).join('')}
           <fieldset><legend>Conferências</legend><div class="grade">${opcoes('medicao', 'Medição conciliada', p.medicao, conferencia)}${opcoes('entrega', 'Página, pagamento e entrega', p.entrega, conferencia)}</div></fieldset>
           <button class="btn primario" style="justify-self:start">Salvar planejamento</button>
