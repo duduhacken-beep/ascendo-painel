@@ -5,7 +5,7 @@ import {estadoMeta,montar,intervalo} from './tabelameta.js';
 import {porNivel,pixel,lerPlanilha,pagamentos} from './rastreamento.js';
 import {diaLocal,aquisicoes,fatorCambio} from './metricas.js';
 import {linkUTM,daOferta,resumo} from './tracker.js';
-import {avaliar} from './emteste.js';
+import {avaliar,emTeste} from './emteste.js';
 const marcados=()=>({conta:new Set(),campanha:new Set(),conjunto:new Set(),anuncio:new Set()});
 test('paginação lê além de 1000, inclusive última página exata',async()=>{
  const dados=Array.from({length:1500},(_,i)=>({id:i})),chamadas=[];
@@ -78,4 +78,21 @@ test('moeda sem câmbio nunca é convertida implicitamente',()=>{
 test('expiração e recusa saem da pendência',()=>{
  const p=pagamentos([{status:'expired',pagamento:'pix'},{status:'refused',pagamento:'pix'}])[0];
  assert.equal(p.pendentes,0);assert.equal(p.expiradas,1);assert.equal(p.recusadas,1);
+});
+
+
+test('todas as abas da oferta abrem, incluindo planejamento com campanhas vinculadas',()=>{
+ const secoes=['geral','criativos','campanhas','horarios','publico','funil','pixel','pagamentos','planejamento'];
+ const botoes=secoes.map(secao=>({dataset:{secao}})),corpo={innerHTML:''},acoes={};
+ const oferta={dataset:{oferta:'oferta-render'},querySelectorAll:s=>s==='[data-secao]'?botoes:[],querySelector:s=>{
+  if(s==='.corpo-oferta')return corpo;
+  if(['[data-meta]','[data-form]'].includes(s))return null;
+  return acoes[s]??={};
+ }};
+ const tela={innerHTML:'',querySelectorAll:s=>s==='[data-oferta]'?[oferta]:[],querySelector:s=>s==='[data-exemplos]'?{}:null};
+ emTeste(tela,{cartoes:[{id:'oferta-render',lista:'teste',titulo:'Bella',dados:{pais:'México',ticket:7.9,inicio_teste:'2026-12-10',teste:{cpa_alvo:6.55,meta_campanhas:'123\n456'}}}],vendas:[],gastos:[],impostos:{},metas:{},eventos:[],catalogoMeta:[{id:'123',nome:'Bella futura',conta:'CA-001'}]});
+ for(const b of botoes){assert.doesNotThrow(()=>b.onclick(),b.dataset.secao);assert.ok(corpo.innerHTML.length);}
+ assert.match(corpo.innerHTML,/name="cpa_alvo"/);
+ assert.match(corpo.innerHTML,/value="123" selected/);
+ assert.match(corpo.innerHTML,/value="456" selected/);
 });

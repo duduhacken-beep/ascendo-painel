@@ -1,9 +1,9 @@
 // Aba Ofertas em teste: planejamento, acompanhamento e diagnóstico. Só recomenda: não move cartão nem pausa anúncio.
-import { PAISES, cpaMaximo, diasNoAr, esc, formaFunil } from './regras.js?v=20261210c';
-import { codigo, filtrar, resumo } from './tracker.js?v=20261210c';
-import { CORTES_PUBLICO, avisos, doUtm, juntarPlanilha, lerPlanilha, mapaDeCalor, pagamentos, pixel, porDia, porNivel, porPublico } from './rastreamento.js?v=20261210c';
-import { tabelaMeta } from './tabelameta.js?v=20261210c';
-import { aquisicoes, converterGastos, diaDe as dia, diaLocal, dataVenda, fatorCambio, moedaTexto, lista } from './metricas.js?v=20261210c';
+import { PAISES, cpaMaximo, diasNoAr, esc, formaFunil } from './regras.js?v=20261211a';
+import { codigo, filtrar, resumo } from './tracker.js?v=20261211a';
+import { CORTES_PUBLICO, avisos, doUtm, juntarPlanilha, lerPlanilha, mapaDeCalor, pagamentos, pixel, porDia, porNivel, porPublico } from './rastreamento.js?v=20261211a';
+import { tabelaMeta } from './tabelameta.js?v=20261211a';
+import { aquisicoes, converterGastos, diaDe as dia, diaLocal, dataVenda, fatorCambio, moedaTexto, lista as separarLista } from './metricas.js?v=20261211a';
 
 const num = v => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 const div = (a, b) => (b > 0 ? a / b : null);
@@ -270,7 +270,7 @@ export function emTeste(tela, ctx) {
             <p class="vazio">Copie os nomes completos da Cakto, incluindo bumps e upsell desta oferta. Pedidos sem UTM de campanha serão associados pelo nome exato do produto. Cadastre cada produto em apenas uma oferta.</p>
           </fieldset>
           <fieldset><legend>Campanhas da Meta</legend>
-            <label>Campanhas vinculadas a esta oferta<select name="meta_campanhas" multiple size="5">${(ctx.catalogoMeta || []).map(y => `<option value="${esc(y.id)}" ${lista(p.meta_campanhas).includes(y.id) ? 'selected' : ''}>${esc(y.nome)} · ${esc(y.conta || '')}</option>`).join('')}${lista(p.meta_campanhas).filter(id => !(ctx.catalogoMeta || []).some(y => y.id === id)).map(id => `<option value="${esc(id)}" selected>Campanha ${esc(id)}</option>`).join('')}</select></label>
+            <label>Campanhas vinculadas a esta oferta<select name="meta_campanhas" multiple size="5">${(ctx.catalogoMeta || []).map(y => `<option value="${esc(y.id)}" ${separarLista(p.meta_campanhas).includes(y.id) ? 'selected' : ''}>${esc(y.nome)} · ${esc(y.conta || '')}</option>`).join('')}${separarLista(p.meta_campanhas).filter(id => !(ctx.catalogoMeta || []).some(y => y.id === id)).map(id => `<option value="${esc(id)}" selected>Campanha ${esc(id)}</option>`).join('')}</select></label>
             <p class="vazio">Atualize da Meta para buscar as campanhas, inclusive as programadas. Campanhas com o código da oferta no nome também são reconhecidas automaticamente.</p>
           </fieldset>
           ${CAMPOS.map(([t, l]) => `<fieldset><legend>${t}</legend><div class="grade">${l.map(([n, rotulo, tipo, padrao]) => entrada(n, rotulo, tipo, p[n], padrao)).join('')}</div></fieldset>`).join('')}
