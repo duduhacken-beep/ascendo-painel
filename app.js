@@ -1,13 +1,13 @@
-import { db, URL_WEBHOOK } from './dados.js?v=19';
-import { analise as telaAnalise } from './analise.js?v=11';
-import { cpaDaOferta } from './tracker.js?v=11';
-import { tarefas as telaTarefas } from './tarefas.js?v=9';
-import { orcamento as telaOrcamento } from './orcamento.js?v=1';
-import { avaliar, emTeste } from './emteste.js?v=10';
-import { exemplos } from './exemplos.js?v=4';
-import { gastosComMeta } from './rastreamento.js?v=3';
-import { abertura, prepararLogin } from './entrada.js?v=9';
-import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=9';
+import { db, URL_WEBHOOK } from './dados.js?v=20261210c';
+import { analise as telaAnalise } from './analise.js?v=20261210c';
+import { cpaDaOferta } from './tracker.js?v=20261210c';
+import { tarefas as telaTarefas } from './tarefas.js?v=20261210c';
+import { orcamento as telaOrcamento } from './orcamento.js?v=20261210c';
+import { avaliar, emTeste } from './emteste.js?v=20261210c';
+import { exemplos } from './exemplos.js?v=20261210c';
+import { gastosComMeta } from './rastreamento.js?v=20261210c';
+import { abertura, prepararLogin } from './entrada.js?v=20261210c';
+import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=20261210c';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -24,7 +24,7 @@ const comLista = (dados, v) => ({ lista: v === 'orderbumps' ? 'observacao' : v, 
 const STATUS = { aquecendo: 'Aquecendo', pronta: 'Pronta', em_uso: 'Em uso', restrita: 'Restrita', bloqueada: 'Bloqueada' };
 const TIPOS = ['BM', 'Conta de anúncio', 'Página', 'Perfil', 'Pixel', 'Domínio'];
 
-let cartoes = [], contas = [], vendas = [], gastos = [], impostos = {}, lista_tarefas = [], lista_despesas = [], lista_movs = [], busca = '', metas = {}, eventos = [], gastosTodos = [];
+let cartoes = [], contas = [], vendas = [], gastos = [], impostos = {}, lista_tarefas = [], lista_despesas = [], lista_movs = [], busca = '', metas = {}, eventos = [], gastosTodos = [], catalogoMeta = [], statusMeta = {};
 // o que cada um já viu fica no próprio navegador
 const visto = () => localStorage.getItem('avisos_vistos') || '';
 const novas = () => vendas.filter(v => v.recebido_em > visto());
@@ -44,6 +44,8 @@ async function carregar() {
   let config;
   [cartoes, contas, vendas, gastos, config, eventos] = await Promise.all([db.listar('cartoes'), db.listar('contas'), db.ultimasVendas(), db.listar('gastos'), db.listar('config'), db.eventos()]);
   metas = Object.fromEntries(config.filter(c => c.id.startsWith('meta:')).map(c => [c.id.slice(5), c.dados]));
+  catalogoMeta = config.find(c => c.id === 'meta_catalogo')?.dados?.campanhas || [];
+  statusMeta = config.find(c => c.id === 'meta_status')?.dados || {};
   juntarGastos();
   impostos = config.find(c => c.id === 'impostos')?.dados || {};
   lista_tarefas = config.filter(c => c.id.startsWith('tarefa:') && !c.dados.apagada);
@@ -347,7 +349,7 @@ function abrirCartao(c) {
 
 /* ---------- Análise ---------- */
 const analise = tela => telaAnalise(tela, {
-  cartoes, vendas, gastos: gastosTodos, impostos, db, avisar, falhou,
+  cartoes, vendas, gastos: gastosTodos, impostos, metas, eventos, statusMeta, db, avisar, falhou,
   salvou: (tabela, linha) => { if (tabela === 'gastos') gastos = [...gastos.filter(x => x.id !== linha.id), linha]; else impostos = linha.dados; juntarGastos(); render(); },
   apagou: (tabela, id) => { gastos = gastos.filter(x => x.id !== id); juntarGastos(); render(); },
 });
@@ -366,7 +368,7 @@ function telaExemplos(tela) {
 }
 const ofertasTeste = tela => verExemplos ? telaExemplos(tela) : emTeste(tela, {
   alternar: alternarExemplos,
-  cartoes, vendas, gastos: gastosTodos, impostos, metas, eventos, db, avisar, falhou, abrir: abrirCartao,
+  cartoes, vendas, gastos: gastosTodos, impostos, metas, eventos, catalogoMeta, statusMeta, db, avisar, falhou, abrir: abrirCartao,
   salvouMeta: linha => { metas = { ...metas, [linha.id.slice(5)]: linha.dados }; juntarGastos(); render(); },
   recarregar: async () => { await carregar(); render(); },
   salvou: linha => { cartoes = [...cartoes.filter(x => x.id !== linha.id), linha]; render(); },
@@ -523,8 +525,17 @@ async function iniciar(acabouDeEntrar) {
     const ultima = vendas[0]?.recebido_em || '';
     await carregar();
     if (vendas[0] && vendas[0].recebido_em > ultima) avisar(`${nomeEvento(vendas[0].evento)[0]}: ${vendas[0].moeda} ${vendas[0].valor}`);
-    if (!$('#modal').open && atual() !== 'config' && !document.activeElement?.closest('#tela form')) render();
+    if (!$('#modal').open && !document.activeElement?.closest('#tela form')) render();
   }, 400); });
+  // Coleta de mídia somente enquanto o painel estiver aberto. Não altera campanhas.
+  const sincronizarAberto = async () => {
+    if (document.hidden || verExemplos || location.search.includes('demo') || !cartoes.some(c => c.lista === 'teste') || sincronizarAberto.ocupado) return;
+    sincronizarAberto.ocupado = true;
+    try { await db.sincronizarMeta(false); await carregar(); if (!$('#modal').open && !document.activeElement?.closest('#tela form')) render(); }
+    catch (e) { avisar(e.message || 'Falha ao atualizar a Meta'); }
+    finally { sincronizarAberto.ocupado = false; }
+  };
+  if (!iniciar.metaTimer) { iniciar.metaTimer = setInterval(sincronizarAberto, 300000); sincronizarAberto(); }
 }
 
 $('#form-login').onsubmit = async e => {

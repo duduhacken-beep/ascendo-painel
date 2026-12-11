@@ -1,4 +1,5 @@
 // Regras puras do painel (testadas em teste.mjs)
+import { diaLocal } from './metricas.js?v=20261210c';
 
 // Cakto, venda no cartão: [percentual, taxa fixa, moeda]. Fonte: nota "Gateway — Cakto x Perfect Pay" (30/11/2026).
 const PADRAO = [4.99, 0.70, 'US$'];
@@ -14,8 +15,8 @@ export function cpaMaximo(ticket, pais) {
 }
 
 export function diasNoAr(desde, hoje = new Date()) {
-  const d = Date.parse(desde);
-  return Number.isNaN(d) ? null : Math.max(0, Math.floor((hoje - d) / 864e5));
+  const d = Date.parse(desde), atual = Date.parse(diaLocal(hoje));
+  return Number.isNaN(d) ? null : Math.max(0, Math.round((atual - Date.parse(diaLocal(desde))) / 864e5));
 }
 
 // Critérios da mineração: 10+ anúncios somados, 30+ dias, até US$50. null = não visto.

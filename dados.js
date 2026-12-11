@@ -1,4 +1,5 @@
-import { exemplos } from './exemplos.js?v=4';
+import { exemplos } from './exemplos.js?v=20261210c';
+import { lerTudo } from './paginacao.js?v=20261210c';
 // Chave publicável: pode ficar no site. O acesso é barrado no banco (RLS + tabela membros).
 const URL_SB = 'https://dbtfrsmsvzvpxiwqlsli.supabase.co';
 const CHAVE = 'sb_publishable_jzOCEfyE4Zbx4SdyJVF1VQ_gD0jCcvi';
@@ -12,16 +13,34 @@ function banco() {
     async entrar(email, password) { erro(await sb.auth.signInWithPassword({ email, password })); },
     async sair() { await sb.auth.signOut(); },
     async ehMembro() { return erro(await sb.from('membros').select('user_id').limit(1)).length > 0; },
-    async listar(tabela) { return erro(await sb.from(tabela).select('*')); },
+    async listar(tabela) { return lerTudo((a, b) => sb.from(tabela).select('*').order('id').range(a, b)); },
     async salvar(tabela, linha) { return erro(await sb.from(tabela).upsert({ ...linha, atualizado_em: new Date().toISOString() }).select().single()); },
     async apagar(tabela, id) { erro(await sb.from(tabela).delete().eq('id', id)); },
     async segredos() { return erro(await sb.rpc('status_segredos')); },
     // as duas abaixo dependem da parte do servidor (pasta servidor/); sem ela, a lista vem vazia
-    async eventos() { const r = await sb.from('eventos_dia').select('*').order('dia', { ascending: false }); return r.data || []; },
-    async sincronizarMeta() { erro(await sb.functions.invoke('meta-sync')); },
-    async ultimasVendas() { return erro(await sb.from('vendas').select('*').order('recebido_em', { ascending: false }).limit(1000)); },
+    async eventos() { return lerTudo((a, b) => sb.from('eventos_dia').select('*').order('dia').order('oferta').order('tipo').order('versao').order('criativo').range(a, b)); },
+    async sincronizarMeta(forcar = true) {
+      const r = await sb.functions.invoke('meta-sync', { body: { forcar } });
+      if (r.error) {
+        let mensagem = r.error.message;
+        try { mensagem = (await r.error.context.json()).erro || mensagem; } catch {}
+        throw new Error(`Meta: ${mensagem}`);
+      }
+      if (r.data?.erro) throw new Error(`Meta: ${r.data.erro}`);
+      return r.data;
+    },
+    async ultimasVendas() {
+      const ate = new Date().toISOString();
+      const todas = await lerTudo((a, b) => sb.from('vendas').select('*').lte('recebido_em', ate).order('pedido_id').range(a, b));
+      return todas.sort((a, b) => String(b.recebido_em).localeCompare(String(a.recebido_em)));
+    },
     async salvarSegredo(p_nome, p_valor) { erro(await sb.rpc('salvar_segredo', { p_nome, p_valor })); },
-    aoMudar(fn) { sb.channel('painel').on('postgres_changes', { event: '*', schema: 'public' }, fn).subscribe(); },
+    aoMudar(fn) {
+      sb.channel('painel').on('postgres_changes', { event: '*', schema: 'public' }, fn).subscribe();
+      // A verificação periódica recupera alterações durante quedas da conexão Realtime.
+      setInterval(() => { if (!document.hidden) fn(); }, 15000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) fn(); });
+    },
   };
 }
 

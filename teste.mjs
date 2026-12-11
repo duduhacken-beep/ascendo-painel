@@ -50,10 +50,10 @@ const f = filtrar([v('paid', 31), v('paid', 31), v('refunded', 31), v('refused',
 const r = resumo(f.vendas, f.gastos, { venda: 10, meta: 5 });
 assert.equal(r.liquido, 60);
 assert.equal(r.lucro, 60 - 20 - 6 - 1);
-assert.equal(r.roas, 3);
+assert.equal(r.roas, 60 / 21);
 assert.equal(r.vendas, 2);
-assert.equal(r.cpa, 10);
-assert.equal(r.aprovacao, 2 / 3);
+assert.equal(r.cpa, 10.5);
+assert.equal(r.aprovacao, 2 / 4);
 assert.equal(r.reembolso, 1 / 3);
 assert.equal(resumo([], []).roas, null);
 assert.equal(cpaDaOferta(card, f.vendas, f.gastos).acima, false);

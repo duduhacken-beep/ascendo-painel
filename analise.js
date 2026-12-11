@@ -1,26 +1,39 @@
 // Tela de Análise. Recebe o contexto do app para não depender de variáveis globais.
-import { esc, formaFunil } from './regras.js?v=9';
-import { agrupar, codigo, cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js?v=11';
+import { esc, formaFunil } from './regras.js?v=20261210c';
+import { agrupar, codigo, cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js?v=20261210c';
+import { converterGastos, diaLocal, moedaTexto, soma } from './metricas.js?v=20261210c';
 
 const filtro = { periodo: '7', moeda: 'BRL', produto: '', fonte: '', oferta: '' };
-const hojeMenos = n => new Date(Date.now() - n * 864e5).toLocaleDateString('sv-SE');
+const hojeMenos = n => diaLocal(new Date(Date.now() - n * 864e5));
 
 export function analise(tela, ctx) {
   const { cartoes, vendas, gastos, impostos, db, avisar, falhou, salvou, apagou } = ctx;
-  const simbolo = filtro.moeda === 'BRL' ? 'R$' : 'US$';
-  const din = n => `${simbolo} ${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const din = n => moedaTexto(n, filtro.moeda);
   const pct = n => (n == null ? '—' : (n * 100).toFixed(1).replace('.', ',') + '%');
   const vezes = n => (n == null ? '—' : n.toFixed(2).replace('.', ',') + 'x');
   const desde = filtro.periodo === 'tudo' ? '' : hojeMenos(Number(filtro.periodo) - 1);
-  const f = filtrar(vendas, gastos, { ...filtro, desde }, cartoes);
-  const r = resumo(f.vendas, f.gastos, impostos);
+  const ofertaSelecionada = cartoes.find(c => c.id === filtro.oferta);
+  const gastosConvertidos = ofertaSelecionada ? converterGastos(gastos, filtro.moeda, ofertaSelecionada.dados?.teste) : gastos;
+  const f = filtrar(vendas, gastosConvertidos, { ...filtro, desde }, cartoes);
+  const r = resumo(f.vendas, f.gastos, impostos, ofertaSelecionada?.dados?.teste);
+  if (!ofertaSelecionada) {
+    const adicionais = cartoes.map(c => { const x = filtrar(f.vendas, [], { moeda: filtro.moeda, oferta: c.id }, cartoes); return resumo(x.vendas, [], {}, c.dados?.teste); });
+    const custosPlanejados = soma(adicionais, x => x.provisao + x.custoPedidos);
+    r.lucro -= custosPlanejados;
+    r.margem = r.liquido > 0 ? r.lucro / r.liquido : null;
+    const custos = r.liquido - r.lucro;
+    r.roi = custos > 0 ? r.lucro / custos : null;
+  }
+  const codigos = new Set((ofertaSelecionada ? [ofertaSelecionada] : cartoes).map(codigo));
+  const eventosPeriodo = (ctx.eventos || []).filter(e => codigos.has(e.oferta) && (!desde || e.dia >= desde));
+  const visitas = soma(eventosPeriodo.filter(e => e.tipo === 'visita'), e => e.total);
 
-  const blocos = [['Faturamento líquido', din(r.liquido)], ['Gastos com anúncios', din(r.anuncios)], ['ROAS', vezes(r.roas)], ['Lucro', din(r.lucro)],
+  const blocos = [['Faturamento líquido', din(r.liquido)], ['Mídia com imposto', din(r.anuncios + r.impostoMeta)], ['ROAS', vezes(r.roas)], ['Lucro', din(r.lucro)],
     ['ROI', pct(r.roi)], ['Margem', pct(r.margem)], ['CPA médio', r.cpa == null ? '—' : din(r.cpa)], ['Vendas aprovadas', r.vendas], ['Vendas pendentes', din(r.pendentes)], ['Vendas reembolsadas', din(r.reembolsadas)],
     ['Custos de produto', din(r.produto)], ['Despesas adicionais', din(r.despesas)], ['Taxas', din(r.taxas)], ['Imposto sobre vendas', din(r.impostoVenda)], ['Imposto Meta Ads', din(r.impostoMeta)], ['Imposto total', din(r.impostos)],
     ['Reembolso', pct(r.reembolso)], ['Chargeback', pct(r.chargeback)], ['Taxa de aprovação', pct(r.aprovacao)]];
   const cartao = ([n, v], i) => `<article class="bloco vidro" style="--i:${i}"><h3>${n}</h3><span class="numero">${v}</span></article>`;
-  const funil = [['Cliques', r.cliques || null], ['Visitas na página', null], ['Pedidos no checkout', r.pedidos], ['Vendas aprovadas', r.vendas]];
+  const funil = [['Cliques', r.cliques || null], ['Sessões na página', visitas], ['Pedidos no checkout', r.pedidos], ['Aquisições aprovadas', r.vendas]];
   const forma = formaFunil(funil.map(x => x[1]));
   const taxa = base => pct(base ? r.vendas / base : null);
   const grafico = `<article class="bloco vidro inteiro" style="--i:4"><h3>Funil de conversão</h3>
@@ -30,7 +43,7 @@ export function analise(tela, ctx) {
       <ol>${funil.map(([n, v]) => `<li><b>${v == null ? '—' : v.toLocaleString('pt-BR')}</b><span>${n}</span></li>`).join('')}</ol>
     </div>
     <div class="taxas"><div><span>Clique para venda</span><b>${taxa(r.cliques)}</b></div><div><span>Pedido para venda</span><b>${taxa(r.pedidos)}</b></div></div>
-    <p class="vazio">Visitas na página ainda não são medidas: falta o script na página de venda.</p></article>`;
+    <p class="vazio">Sessões e cliques no checkout são medidos pelo site; pedidos diretos no checkout podem não ter visita nesta página. Valores financeiros separados por moeda.</p></article>`;
   const barras = (titulo, campo, i) => {
     const l = agrupar(f.vendas, campo).slice(0, 6);
     return `<article class="bloco vidro" style="--i:${i}"><h3>${titulo}</h3>${l.map(([k, v]) => `<div class="linha-barra"><span>${esc(k)}</span><b>${din(v)}</b><i class="barra" style="--p:${v / l[0][1] || 0}"><i></i></i></div>`).join('') || '<p class="vazio">Sem vendas no período.</p>'}</article>`;
@@ -42,10 +55,10 @@ export function analise(tela, ctx) {
   const ofertas = [['', 'Nenhuma oferta'], ...cartoes.map(c => [c.id, c.titulo])];
 
   tela.innerHTML = `
-    <div class="topo"><h1>Análise</h1><span class="selo alerta">Meta ainda não conectada: lance à mão ou importe a planilha em Ofertas em teste</span></div>
+    <div class="topo"><h1>Análise</h1><span class="selo ${ctx.statusMeta?.erro ? 'alerta' : ''}">${esc(ctx.statusMeta?.erro || (ctx.statusMeta?.atualizado ? 'Meta consultada em ' + new Date(ctx.statusMeta.atualizado).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'Meta: aguardando primeira atualização'))}</span></div>
     <div class="filtros">
       <div class="pilulas" role="group" aria-label="Período">${[['1', 'Hoje'], ['7', '7 dias'], ['30', '30 dias'], ['tudo', 'Tudo']].map(([v, n]) => `<button type="button" data-periodo="${v}" aria-pressed="${filtro.periodo === v}">${n}</button>`).join('')}</div>
-      ${sel('moeda', 'Moeda', [['BRL', 'Em reais'], ['USD', 'Em dólares']])}
+      ${sel('moeda', 'Moeda', [...new Set(['BRL', 'USD', ...vendas.map(v => v.moeda), ...gastos.map(g => g.moeda)])].filter(Boolean).map(m => [m, m]))}
       ${sel('oferta', 'Oferta', [['', 'Todas as ofertas'], ...cartoes.map(c => [c.id, c.titulo])])}
       ${sel('produto', 'Produto', [['', 'Todos os produtos'], ...unicos('produto')])}
       ${sel('fonte', 'Fonte de tráfego', [['', 'Todas as fontes'], ...unicos('utm_source')])}
@@ -58,7 +71,7 @@ export function analise(tela, ctx) {
     </div>
     <h2>Ofertas em andamento</h2>
     <div class="tabela vidro"><table><thead><tr><th>Oferta</th><th>Código UTM</th><th>CPA máximo</th><th>CPA real</th><th>Gasto</th><th>Vendas</th><th>ROAS</th></tr></thead><tbody>
-      ${ativas.map(c => { const o = cpaDaOferta(c, vendas, gastos), m = o.moeda === 'BRL' ? 'R$' : 'US$'; return `<tr data-id="${esc(c.id)}" tabindex="0"><td>${esc(c.titulo)}</td><td>${codigo(c)}</td><td>${o.max ? `${o.max.moeda} ${o.max.valor.toFixed(2)}` : 'defina país e ticket'}</td><td>${o.real == null ? '—' : `<span class="selo ${o.acima ? 'ruim' : 'bom'}">${m} ${o.real.toFixed(2)}</span>`}</td><td>${m} ${o.gasto.toFixed(2)}</td><td>${o.vendas}</td><td>${vezes(o.roas)}</td></tr>`; }).join('') || '<tr><td colspan="7">Nenhuma oferta em Prontas, Em teste ou Escaláveis.</td></tr>'}
+      ${ativas.map(c => { const o = cpaDaOferta(c, vendas, gastos, impostos, cartoes), m = o.moeda === 'BRL' ? 'R$' : 'US$'; return `<tr data-id="${esc(c.id)}" tabindex="0"><td>${esc(c.titulo)}</td><td>${codigo(c)}</td><td>${o.max ? `${o.max.moeda} ${o.max.valor.toFixed(2)}` : 'defina país e ticket'}</td><td>${o.real == null ? '—' : `<span class="selo ${o.acima ? 'ruim' : 'bom'}">${m} ${o.real.toFixed(2)}</span>`}</td><td>${m} ${o.gasto.toFixed(2)}</td><td>${o.vendas}</td><td>${vezes(o.roas)}</td></tr>`; }).join('') || '<tr><td colspan="7">Nenhuma oferta em Prontas, Em teste ou Escaláveis.</td></tr>'}
     </tbody></table></div>
     <div class="integracoes">
       <article class="bloco vidro"><h2>Lançar gasto</h2>
@@ -84,7 +97,7 @@ export function analise(tela, ctx) {
     </div>
     <h2>Gastos lançados</h2>
     <div class="tabela vidro"><table><thead><tr><th>Dia</th><th>Tipo</th><th>Valor</th><th>Oferta</th><th></th></tr></thead><tbody>
-      ${gastos.filter(g => !g.importado).sort((a, b) => String(b.dia).localeCompare(a.dia)).slice(0, 30).map(g => `<tr><td>${esc(g.dia.split('-').reverse().join('/'))}</td><td>${{ anuncio: 'Anúncio', despesa: 'Despesa', produto: 'Produto' }[g.tipo]}</td><td>${g.moeda === 'BRL' ? 'R$' : 'US$'} ${Number(g.valor).toFixed(2)}</td><td>${esc(nomeOferta(g.oferta_id))}</td><td><button type="button" class="btn quieto perigo" data-apagar-gasto="${esc(g.id)}">Apagar</button></td></tr>`).join('') || '<tr><td colspan="5">Nenhum gasto lançado.</td></tr>'}
+      ${gastos.filter(g => !g.importado).sort((a, b) => String(b.dia).localeCompare(a.dia)).slice(0, 30).map(g => `<tr><td>${esc(g.dia.split('-').reverse().join('/'))}</td><td>${{ anuncio: 'Anúncio', despesa: 'Despesa', produto: 'Produto' }[g.tipo]}</td><td>${moedaTexto(Number(g.valor), g.moeda)}</td><td>${esc(nomeOferta(g.oferta_id))}</td><td><button type="button" class="btn quieto perigo" data-apagar-gasto="${esc(g.id)}">Apagar</button></td></tr>`).join('') || '<tr><td colspan="5">Nenhum gasto lançado.</td></tr>'}
     </tbody></table></div>`;
 
   const q = s => tela.querySelector(s), todos = s => tela.querySelectorAll(s);

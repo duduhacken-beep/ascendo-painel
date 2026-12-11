@@ -1,6 +1,7 @@
 // Tabela de mídia no formato da Utmify: Contas, Campanhas, Conjuntos e Anúncios, com as mesmas colunas.
 // oferta = { id, titulo, moeda (da venda), moedaConta, fator (gasto -> moeda da venda, com imposto), linhas, vendas, objetos }
-import { porNivel, doUtm, diaDe } from './rastreamento.js?v=3';
+import { porNivel, doUtm, diaDe } from './rastreamento.js?v=20261210c';
+import { diaLocal, moedaTexto } from './metricas.js?v=20261210c';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const razao = (a, b) => (b > 0 ? a / b : null);
@@ -10,7 +11,7 @@ const NIVEIS = [['conta', 'Contas', 'conta'], ['campanha', 'Campanhas', 'campanh
 const PERIODOS = [['max', 'Máximo'], ['0', 'Hoje'], ['1', 'Ontem'], ['7', 'Últimos 7 dias'], ['14', 'Últimos 14 dias'], ['30', 'Últimos 30 dias']];
 
 export function intervalo(periodo, hoje = new Date()) {
-  const dia = n => new Date(hoje - n * 864e5).toISOString().slice(0, 10);
+  const dia = n => diaLocal(new Date(hoje - n * 864e5));
   if (periodo === 'max') return ['', '9999'];
   if (periodo === '1') return [dia(1), dia(1)];
   return [dia(Math.max(0, Number(periodo) - 1)), dia(0)];
@@ -19,42 +20,53 @@ export function intervalo(periodo, hoje = new Date()) {
 // soma as linhas da tabela e refaz as divisões
 export function somar(linhas) {
   const s = campo => linhas.reduce((t, y) => t + (Number(y[campo]) || 0), 0);
-  return derivar(Object.fromEntries(['vendas', 'gasto', 'liquido', 'checkouts', 'impressoes', 'cliques'].map(c => [c, s(c)])));
+  return derivar(Object.fromEntries(['vendas', 'gasto', 'liquido', 'custosAtribuidos', 'checkouts', 'impressoes', 'cliques'].map(c => [c, s(c)])));
 }
 
 // Faturamento = vendas aprovadas sem as taxas da Cakto; Lucro = faturamento - gastos
 export function derivar(y) {
-  const lucro = y.liquido - y.gasto;
+  const lucro = y.liquido - y.gasto - (y.custosAtribuidos || 0);
   return { ...y, lucro, cpa: razao(y.gasto, y.vendas), roas: razao(y.liquido, y.gasto), margem: y.liquido > 0 ? lucro / y.liquido : null,
     roi: razao(lucro, y.gasto), cpi: razao(y.gasto, y.checkouts), cpc: razao(y.gasto, y.cliques), ctr: razao(y.cliques, y.impressoes), cpm: razao(y.gasto * 1000, y.impressoes) };
 }
 
 const ligado = s => (!s ? null : /^(active|ativ|em veicula|veiculando)/i.test(s) && !/inativ/i.test(s));
+export function estadoMeta(obj = {}, agora = new Date()) {
+  const s = String(obj.status || '').toUpperCase();
+  if (/PAUSED|ARCHIVED|DELETED/.test(s)) return ['PAUSED', 'Pausada'];
+  if (/DISAPPROVED|WITH_ISSUES|PENDING_BILLING/.test(s)) return ['ISSUE', 'Com problema'];
+  if (obj.inicio && new Date(obj.inicio) > agora && /ACTIVE|PENDING_REVIEW|PREAPPROVED|IN_PROCESS/.test(s)) return ['SCHEDULED', 'Programada'];
+  if (/PENDING_REVIEW|IN_PROCESS/.test(s)) return ['REVIEW', 'Em análise'];
+  if (obj.fim && new Date(obj.fim) < agora) return ['ENDED', 'Encerrada'];
+  return ligado(s) ? ['ACTIVE', 'Ativa'] : s ? ['PAUSED', 'Desativada'] : ['', 'Sem informação'];
+}
 
 // status, orçamento e lances vêm da Meta (objetos) ou das colunas da planilha
-function doObjeto(o, nivel, nome, linhas) {
-  const dele = linhas.filter(l => (l[nivel] || '(sem nome)') === nome);
-  const ultimo = campo => [...dele].sort((a, b) => a.dia.localeCompare(b.dia)).reverse().find(l => l[campo])?.[campo];
-  const obj = o.objetos[dele.find(l => l[nivel + '_id'])?.[nivel + '_id']] || {};
-  return { status: obj.status || ultimo('veic_' + nivel) || '', orcamento: obj.orcamento ?? (ultimo('orc_' + nivel) || null), tipoOrcamento: obj.tipo_orcamento || '',
-    atualizado: obj.atualizado || '', lance: obj.lance ?? null, gastoMin: obj.gasto_min ?? null, gastoMax: obj.gasto_max ?? null, conta: ultimo('conta') || '(conta não informada)' };
+function doObjeto(o, nivel, r) {
+  const dele = r.linhasOrigem;
+  const ultimo = campo => [...dele].sort((a, b) => String(a.dia || '').localeCompare(String(b.dia || ''))).reverse().find(l => l[campo])?.[campo];
+  const obj = o.objetos?.[r.id] || {};
+  const status = obj.status || ultimo('veic_' + nivel) || '';
+  return { status, inicio: obj.inicio || ultimo('inicio') || '', fim: obj.fim || '', orcamento: obj.orcamento ?? (ultimo('orc_' + nivel) || null), tipoOrcamento: obj.tipo_orcamento || '',
+    atualizado: obj.atualizado || '', lance: obj.lance ?? null, gastoMin: obj.gasto_min ?? null, gastoMax: obj.gasto_max ?? null, contaId: ultimo('conta_id'), conta: ultimo('conta') || '(conta não informada)' };
 }
 
 // monta os quatro níveis; cada nível respeita o que está marcado nos de cima
 export function montar(ofertas, marcados) {
-  const filhos = (o, nivel, linhas, vendas, chaveDe) => porNivel(nivel, linhas, vendas, { fator: o.fator }).map(r => derivar({
-    ...r, ...doObjeto(o, nivel, r.nome, linhas), chave: chaveDe + SEP + r.nome, o, deLinhas: linhas, deVendas: vendas }));
+  const filhos = (o, nivel, linhas, vendas, chaveDe) => porNivel(nivel, linhas, vendas, { fator: o.fator, plano: o.plano, impostos: o.impostos }).map(r => derivar({
+    ...r, ...doObjeto(o, nivel, r), chave: chaveDe + SEP + r.chave, o, deLinhas: r.linhasOrigem, deVendas: r.vendasOrigem }));
   const descer = (pais, nivel, filho, utm) => pais.flatMap(p => {
-    const l = p.deLinhas.filter(y => (y[nivel] || '(sem nome)') === p.nome);
+    const l = p.deLinhas;
     const ids = new Set(l.map(y => String(y[nivel + '_id'] || '')).filter(Boolean));
-    const v = p.deVendas.filter(y => { const u = doUtm(y[utm]); return ids.has(u.id) || u.nome === p.nome; });
+    const v = p.deVendas;
     return filhos(p.o, filho, l, v, p.chave);
   });
   const escolher = (lista, nivel) => { const m = lista.filter(y => marcados[nivel].has(y.chave)); return m.length ? m : lista; };
 
-  const todas = ofertas.flatMap(o => filhos(o, 'campanha', o.linhas, o.vendas, o.id));
-  const conta = [...new Set(todas.map(y => y.conta))].map(nome => ({ ...somar(todas.filter(y => y.conta === nome)), nome, chave: nome, status: '' }));
-  const campanha = marcados.conta.size ? todas.filter(y => marcados.conta.has(y.conta)) : todas;
+  const todas = ofertas.flatMap(o => filhos(o, 'campanha', [...o.linhas, ...(o.estrutura || [])], o.vendas, o.id));
+  const chaveConta = y => y.contaId || y.conta;
+  const conta = [...new Set(todas.map(chaveConta))].map(chave => ({ ...somar(todas.filter(y => chaveConta(y) === chave)), nome: todas.find(y => chaveConta(y) === chave).conta, chave, status: '' }));
+  const campanha = marcados.conta.size ? todas.filter(y => marcados.conta.has(chaveConta(y))) : todas;
   const conjunto = descer(escolher(campanha, 'campanha'), 'campanha', 'conjunto', 'utm_term');
   const anuncio = descer(escolher(conjunto, 'conjunto'), 'conjunto', 'anuncio', 'utm_medium');
   return { conta, campanha, conjunto, anuncio };
@@ -68,7 +80,7 @@ export function tabelaMeta(el, { chave, ofertas, atualizar }) {
   const e = estadoDe(chave);
   const moedas = [...new Set(ofertas.map(o => o.moeda))];
   if (!moedas.includes(e.moeda)) e.moeda = moedas[0] || 'BRL';
-  const contas = [...new Set(ofertas.flatMap(o => o.linhas.map(l => l.conta || '(conta não informada)')))];
+  const contas = [...new Map(ofertas.flatMap(o => [...o.linhas, ...(o.estrutura || [])].map(l => [l.conta_id || l.conta || '(conta não informada)', l.conta || '(conta não informada)']))).entries()];
 
   const escolha = (campo, rotulo, itens) => `<label>${rotulo}<select data-filtro="${campo}">${itens.map(([v, n]) => `<option value="${esc(v)}" ${v === e[campo] ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
   el.innerHTML = `
@@ -76,9 +88,9 @@ export function tabelaMeta(el, { chave, ofertas, atualizar }) {
     <div class="acoes"><span data-rastreio></span>${atualizar ? '<button type="button" class="btn primario" data-atualizar>Atualizar</button>' : ''}</div>
     <div class="filtros-meta">
       <label>Nome<input type="search" data-filtro="nome" placeholder="Filtrar por nome" value="${esc(e.nome)}"></label>
-      ${escolha('status', 'Status', [['', 'Qualquer'], ['ativa', 'Ativa'], ['desativada', 'Desativada']])}
+      ${escolha('status', 'Status', [['', 'Qualquer'], ['ACTIVE', 'Ativa'], ['SCHEDULED', 'Programada'], ['PAUSED', 'Pausada'], ['REVIEW', 'Em análise'], ['ISSUE', 'Com problema'], ['ENDED', 'Encerrada']])}
       ${escolha('periodo', 'Período de visualização', PERIODOS)}
-      ${escolha('conta', 'Conta de anúncio', [['', 'Qualquer'], ...contas.map(c => [c, c])])}
+      ${escolha('conta', 'Conta de anúncio', [['', 'Qualquer'], ...contas])}
       ${ofertas.length > 1 ? escolha('produto', 'Produto', [['', 'Qualquer'], ...ofertas.map(o => [o.id, o.titulo])]) : ''}
       ${moedas.length > 1 ? escolha('moeda', 'Moeda', moedas.map(m => [m, m])) : ''}
     </div>
@@ -88,11 +100,12 @@ export function tabelaMeta(el, { chave, ofertas, atualizar }) {
     const [de, ate] = intervalo(e.periodo);
     const noPeriodo = y => { const d = diaDe(y); return d >= de && d <= ate; };
     const visiveis = ofertas.filter(o => o.moeda === e.moeda && (!e.produto || o.id === e.produto)).map(o => ({ ...o,
-      linhas: o.linhas.filter(l => noPeriodo(l) && (!e.conta || (l.conta || '(conta não informada)') === e.conta)), vendas: o.vendas.filter(noPeriodo) }));
+      estrutura: (o.estrutura || []).filter(l => !e.conta || (l.conta_id || l.conta || '(conta não informada)') === e.conta),
+      linhas: o.linhas.filter(l => noPeriodo(l) && (!e.conta || (l.conta_id || l.conta || '(conta não informada)') === e.conta)), vendas: o.vendas.filter(noPeriodo) }));
     const niveis = montar(visiveis, e.marcados);
     const [, plural, um] = NIVEIS.find(n => n[0] === e.aba);
     const lista = niveis[e.aba].filter(y => (!e.nome || y.nome.toLowerCase().includes(e.nome.toLowerCase()))
-      && (!e.status || ligado(y.status) === (e.status === 'ativa')));
+      && (!e.status || estadoMeta(y)[0] === e.status));
 
     const acima = { conta: [], campanha: ['conta'], conjunto: ['campanha', 'conta'], anuncio: ['conjunto', 'campanha', 'conta'] };
     el.querySelector('.niveis').innerHTML = NIVEIS.map(([id, nome]) => {
@@ -106,22 +119,23 @@ export function tabelaMeta(el, { chave, ofertas, atualizar }) {
     el.querySelector('[data-rastreio]').innerHTML = !pagas.length ? '<span class="selo">Sem vendas no período</span>'
       : sem ? `<span class="selo alerta">${sem} de ${pagas.length} venda(s) sem rastreio</span>` : '<span class="selo bom">Todas as vendas trackeadas</span>';
 
-    const din = (n, moeda = e.moeda) => (n == null || n === '' ? 'N/A' : `${moeda === 'BRL' ? 'R$' : 'US$'} ${Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+    const din = (n, moeda = e.moeda) => (n == null || n === '' ? 'N/A' : moedaTexto(Number(n), moeda));
     const inteiro = n => Math.round(n || 0).toLocaleString('pt-BR');
     const pct = n => (n == null ? 'N/A' : (n * 100).toFixed(2).replace('.', ',') + '%');
     const x = n => (n == null ? 'N/A' : n.toFixed(2).replace('.', ',') + 'x');
     const quando = s => (s ? new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'N/A');
-    const situacao = s => (ligado(s) == null ? 'N/A' : `<span class="situacao ${ligado(s) ? 'on' : ''}">${ligado(s) ? 'Ativa' : 'Desativada'}</span>`);
+    const situacao = y => { const [id, texto] = estadoMeta(y); return `<span class="situacao ${id === 'ACTIVE' ? 'on' : ''}" title="${esc(y.status || '')}">${texto}</span>`; };
 
     // [título, como se calcula, valor da linha]
     const COLUNAS = [
       ['Orçamento', 'Definido na Meta', y => (y.orcamento == null ? 'N/A' : din(y.orcamento, y.o.moedaConta) + (y.tipoOrcamento ? `<small>${y.tipoOrcamento}</small>` : ''))],
       ['Últ. atualização', 'Última mudança na Meta', y => quando(y.atualizado)],
+      ['Início previsto', 'Data e hora de início informadas pela Meta, em São Paulo', y => quando(y.inicio)],
       ['Vendas', 'Vendas aprovadas na Cakto', y => inteiro(y.vendas)],
       ['CPA', 'Gastos ÷ vendas', y => din(y.cpa)],
       ['Gastos', 'Gasto na Meta, com o imposto configurado', y => din(y.gasto)],
       ['Faturamento', 'Vendas aprovadas sem as taxas da Cakto', y => din(y.liquido)],
-      ['Lucro', 'Faturamento − gastos', y => `<span class="${y.lucro < 0 ? 'neg' : y.lucro > 0 ? 'pos' : ''}">${din(y.lucro)}</span>`],
+      ['Contribuição atribuída', 'Receita líquida − mídia − imposto sobre venda − provisão − custo por aquisição. Despesas sem campanha ficam na visão geral.', y => `<span class="${y.lucro < 0 ? 'neg' : y.lucro > 0 ? 'pos' : ''}">${din(y.lucro)}</span>`],
       ['ROAS', 'Faturamento ÷ gastos', y => x(y.roas)],
       ['Margem', 'Lucro ÷ faturamento', y => pct(y.margem)],
       ['ROI', 'Lucro ÷ gastos', y => pct(y.roi)],
@@ -145,7 +159,7 @@ export function tabelaMeta(el, { chave, ofertas, atualizar }) {
       <tbody>${lista.map(y => {
         const marcavel = e.aba !== 'anuncio', sim = marcavel && e.marcados[e.aba].has(y.chave);
         return `<tr class="${sim ? 'marcada' : ''}"><td class="f1">${marcavel ? `<input type="checkbox" data-marcar="${esc(y.chave)}" aria-label="Selecionar ${esc(y.nome)}" ${sim ? 'checked' : ''}>` : ''}</td>
-          <td class="f2">${situacao(y.status)}</td>
+          <td class="f2">${situacao(y)}</td>
           <td class="f3">${marcavel ? `<button type="button" class="link-nivel" data-descer="${esc(y.chave)}">${esc(y.nome)}</button>` : esc(y.nome)}</td>
           ${colunas.map(c => `<td>${c[2](y)}</td>`).join('')}</tr>`;
       }).join('')}</tbody>

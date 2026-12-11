@@ -1,5 +1,5 @@
 // Aba Orçamento: caixa da operação, lançado à mão. Não entra no lucro da Análise e não converte câmbio.
-import { esc } from './regras.js?v=9';
+import { esc } from './regras.js?v=20261210c';
 
 const CICLOS = [['mensal', 'Mensal'], ['anual', 'Anual']];
 const QUEM = [['ambos', 'Os dois'], ['Eduardo', 'Eduardo'], ['Kaio', 'Kaio']];

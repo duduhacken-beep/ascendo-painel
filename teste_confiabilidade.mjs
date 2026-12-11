@@ -1,0 +1,81 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {lerTudo} from './paginacao.js';
+import {estadoMeta,montar,intervalo} from './tabelameta.js';
+import {porNivel,pixel,lerPlanilha,pagamentos} from './rastreamento.js';
+import {diaLocal,aquisicoes,fatorCambio} from './metricas.js';
+import {linkUTM,daOferta,resumo} from './tracker.js';
+import {avaliar} from './emteste.js';
+const marcados=()=>({conta:new Set(),campanha:new Set(),conjunto:new Set(),anuncio:new Set()});
+test('paginação lê além de 1000, inclusive última página exata',async()=>{
+ const dados=Array.from({length:1500},(_,i)=>({id:i})),chamadas=[];
+ const r=await lerTudo(async(a,b)=>{chamadas.push(a);return {data:dados.slice(a,b+1)};});
+ assert.equal(r.length,1500);assert.deepEqual(chamadas,[0,500,1000,1500]);
+});
+test('falha de uma página não vira histórico incompleto silencioso',async()=>{
+ await assert.rejects(lerTudo(async()=>({error:new Error('Leitura indisponível')})),/indisponível/);
+});
+test('programação respeita início, pausa, análise e término',()=>{
+ const agora=new Date('2026-12-11T00:00:00Z');
+ assert.equal(estadoMeta({status:'ACTIVE',inicio:'2026-12-11T06:00:00+0000'},agora)[1],'Programada');
+ assert.equal(estadoMeta({status:'PAUSED',inicio:'2026-12-11T06:00:00+0000'},agora)[1],'Pausada');
+ assert.equal(estadoMeta({status:'PENDING_REVIEW'},agora)[1],'Em análise');
+ assert.equal(estadoMeta({status:'DISAPPROVED'},agora)[1],'Com problema');
+ assert.equal(estadoMeta({status:'ACTIVE',fim:'2026-12-10T23:00:00Z'},agora)[1],'Encerrada');
+ assert.equal(estadoMeta({status:'ACTIVE',inicio:'2026-12-10T06:00:00Z'},agora)[1],'Ativa');
+});
+test('campanha sem gasto aparece nos quatro níveis',()=>{
+ const o={id:'oferta',moeda:'USD',moedaConta:'BRL',fator:1/5.6,linhas:[],vendas:[],objetos:{c:{status:'ACTIVE',inicio:'2027-01-01T06:00:00Z'}},estrutura:[{conta_id:'1',conta:'CA-001',campanha_id:'c',campanha:'Bella',conjunto_id:'s',conjunto:'Aberto',anuncio_id:'a',anuncio:'Vídeo'}]};
+ const r=montar([o],marcados());for(const nivel of ['conta','campanha','conjunto','anuncio'])assert.equal(r[nivel].length,1);
+ assert.equal(r.campanha[0].gasto,0);assert.equal(r.campanha[0].cpa,null);
+ assert.equal(estadoMeta(r.campanha[0],new Date('2026-12-10T12:00:00Z'))[1],'Programada');
+});
+test('IDs diferentes, mesmo nome, preservados em campanhas e anúncios',()=>{
+ const estrutura=[1,2].map(i=>({conta_id:'1',conta:'CA-001',campanha_id:'c'+i,campanha:'Mesmo nome',conjunto_id:'s'+i,conjunto:'Mesmo conjunto',anuncio_id:'a'+i,anuncio:'Mesmo anúncio'}));
+ const r=montar([{id:'oferta',fator:1,linhas:[],estrutura,vendas:[],objetos:{}}],marcados());
+ assert.equal(r.campanha.length,2);assert.equal(r.conjunto.length,2);assert.equal(r.anuncio.length,2);
+});
+test('venda com ID exato não se duplica em nomes repetidos',()=>{
+ const linhas=[{campanha:'Mesmo nome',campanha_id:'c1',conjunto:'x',conjunto_id:'s1',anuncio:'a',anuncio_id:'a1',gasto:10},{campanha:'Mesmo nome',campanha_id:'c2',conjunto:'x',conjunto_id:'s2',anuncio:'a',anuncio_id:'a2',gasto:20}];
+ const r=montar([{id:'o',fator:1,linhas,vendas:[{pedido_id:'p',status:'paid',valor:40,taxas:1,utm_term:'Nome antigo|c2',utm_medium:'x|s2',utm_content:'a|a2'}],objetos:{}}],marcados());
+ for(const n of ['campanha','conjunto','anuncio'])assert.equal(r[n].reduce((s,x)=>s+x.vendas,0),1);
+});
+test('fuso e dia civil consistentes',()=>{
+ assert.equal(diaLocal('2026-12-11T01:00:00Z'),'2026-12-10');
+ assert.deepEqual(intervalo('7',new Date('2026-12-11T01:00:00Z')),['2026-12-04','2026-12-10']);
+});
+test('CSV inglês mantém decimal, português lê milhar',()=>{
+ const en=lerPlanilha('Ad name,Day,Amount spent (USD),Impressions\nA,2026-12-10,1.25,"1,234"');
+ assert.equal(en.linhas[0].gasto,1.25);assert.equal(en.linhas[0].impressoes,1234);
+ const pt=lerPlanilha('Nome do anúncio;Dia;Valor usado (BRL);Impressões\nA;10/12/2026;1.234,50;1.234');
+ assert.equal(pt.linhas[0].gasto,1234.5);assert.equal(pt.linhas[0].impressoes,1234);
+});
+test('UTM existente é substituída sem duplicar parâmetros',()=>{
+ const u=new URL(linkUTM('https://exemplo.test/?utm_campaign=antiga&utm_source=x',{id:'abcdefgh-1'}));
+ assert.deepEqual(u.searchParams.getAll('utm_campaign'),['abcdefgh']);assert.equal(u.searchParams.get('utm_source'),'meta');
+});
+test('aquisição e receita de bump têm bases separadas',()=>{
+ const v=[{pedido_id:'p',status:'paid',valor:30,taxas:1,tipo_oferta:'main'},{pedido_id:'b',status:'paid',valor:10,taxas:1,tipo_oferta:'order_bump'}];
+ const r=resumo(v,[{tipo:'anuncio',valor:10}]);
+ assert.equal(r.vendas,1);assert.equal(r.itensPagos,2);assert.equal(r.liquido,38);assert.equal(r.cpa,10);
+});
+test('produto ambíguo é inconclusivo; ID persistido vence nome renomeado',()=>{
+ const cs=[{id:'a',dados:{teste:{produtos_cakto:'Produto'}}},{id:'b',dados:{teste:{produtos_cakto:'Produto'}}}];
+ assert.equal(daOferta({produto:'Produto'},cs[0],cs),false);
+ assert.equal(daOferta({produto:'Novo nome',oferta_id:'a'},cs[0],cs),true);
+});
+test('zero Meta versus compra Cakto é divergência real',()=>{
+ assert.equal(pixel([{compras:0}],[{status:'paid',valor:10}]).diferenca,-1);
+ assert.equal(pixel([{compras:1}],[]).metaSemVenda,true);
+ assert.equal(pixel([],[{status:'paid'}]).diferenca,null);
+});
+test('moeda sem câmbio nunca é convertida implicitamente',()=>{
+ assert.equal(fatorCambio('EUR','USD',{cambio:5.6}),null);
+ const c={id:'abcdefgh-1',dados:{pais:'México',ticket:10,teste:{cpa_alvo:5}}};
+ const r=avaliar(c,[],[{oferta_id:c.id,dia:'2026-12-10',moeda:'EUR',tipo:'anuncio',valor:10}]);
+ assert.equal(r.diagnostico.estado,'Sem parâmetros');
+});
+test('expiração e recusa saem da pendência',()=>{
+ const p=pagamentos([{status:'expired',pagamento:'pix'},{status:'refused',pagamento:'pix'}])[0];
+ assert.equal(p.pendentes,0);assert.equal(p.expiradas,1);assert.equal(p.recusadas,1);
+});
