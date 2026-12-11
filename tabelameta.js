@@ -1,7 +1,7 @@
 // Tabela de mídia no formato da Utmify: Contas, Campanhas, Conjuntos e Anúncios, com as mesmas colunas.
 // oferta = { id, titulo, moeda (da venda), moedaConta, fator (gasto -> moeda da venda, com imposto), linhas, vendas, objetos }
-import { porNivel, doUtm, diaDe } from './rastreamento.js?v=20261211a';
-import { diaLocal, moedaTexto } from './metricas.js?v=20261211a';
+import { porNivel, doUtm, diaDe } from './rastreamento.js?v=20261211b';
+import { diaLocal, moedaTexto } from './metricas.js?v=20261211b';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const razao = (a, b) => (b > 0 ? a / b : null);

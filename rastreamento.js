@@ -2,9 +2,9 @@
 // Dados de mídia ficam em uma linha de `config` por oferta (id "meta:<cartão>"), vinda da planilha do
 // Gerenciador de Anúncios ou da função meta-sync: { moeda, origem, atualizado, linhas: [...], publico: [...] }
 
-import { dataVenda, diaDe, FUSO, soma, aquisicoes } from './metricas.js?v=20261211a';
-import { resumo } from './tracker.js?v=20261211a';
-export { diaDe } from './metricas.js?v=20261211a';
+import { dataVenda, diaDe, FUSO, soma, aquisicoes } from './metricas.js?v=20261211b';
+import { resumo } from './tracker.js?v=20261211b';
+export { diaDe } from './metricas.js?v=20261211b';
 const div = (a, b) => (b > 0 ? a / b : null);
 
 export const METRICAS = ['gasto', 'impressoes', 'alcance', 'cliques', 'visitas', 'ver_conteudo', 'checkouts', 'compras', 'video3s', 'thruplay'];

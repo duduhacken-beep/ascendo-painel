@@ -1,7 +1,7 @@
 // Contas do tracker (puras, testadas em teste.mjs). Uma moeda por vez: BRL e USD não se somam.
-import { cpaMaximo } from './regras.js?v=20261211a';
-import { diaDe, soma, div, aquisicoes, converterGastos, normalizarProduto, lista } from './metricas.js?v=20261211a';
-export { diaDe, aquisicoes, converterGastos } from './metricas.js?v=20261211a';
+import { cpaMaximo } from './regras.js?v=20261211b';
+import { diaDe, soma, div, aquisicoes, converterGastos, normalizarProduto, lista } from './metricas.js?v=20261211b';
+export { diaDe, aquisicoes, converterGastos } from './metricas.js?v=20261211b';
 
 export const codigo = c => String(c.id).slice(0, 8);
 const correspondeProduto = (v, c) => (v.produto_id && lista(c.dados?.teste?.produtos_cakto_ids).includes(String(v.produto_id)))

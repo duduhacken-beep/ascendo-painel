@@ -1,5 +1,5 @@
-import { exemplos } from './exemplos.js?v=20261211a';
-import { lerTudo } from './paginacao.js?v=20261211a';
+import { exemplos } from './exemplos.js?v=20261211b';
+import { lerTudo } from './paginacao.js?v=20261211b';
 // Chave publicável: pode ficar no site. O acesso é barrado no banco (RLS + tabela membros).
 const URL_SB = 'https://dbtfrsmsvzvpxiwqlsli.supabase.co';
 const CHAVE = 'sb_publishable_jzOCEfyE4Zbx4SdyJVF1VQ_gD0jCcvi';
@@ -31,7 +31,7 @@ function banco() {
     },
     async ultimasVendas() {
       const ate = new Date().toISOString();
-      const todas = await lerTudo((a, b) => sb.from('vendas').select('*').lte('recebido_em', ate).order('pedido_id').range(a, b));
+      const todas = await lerTudo((a, b) => sb.from('vendas').select('*').is('ignorado_metricas_em', null).lte('recebido_em', ate).order('pedido_id').range(a, b));
       return todas.sort((a, b) => String(b.recebido_em).localeCompare(String(a.recebido_em)));
     },
     async salvarSegredo(p_nome, p_valor) { erro(await sb.rpc('salvar_segredo', { p_nome, p_valor })); },
