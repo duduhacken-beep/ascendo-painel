@@ -96,3 +96,9 @@ test('todas as abas da oferta abrem, incluindo planejamento com campanhas vincul
  assert.match(corpo.innerHTML,/value="123" selected/);
  assert.match(corpo.innerHTML,/value="456" selected/);
 });
+
+test('abandono sem pedido fica em Abandonos e não reduz aprovação dos pagamentos',()=>{
+ const vendas=[{pedido_id:'pago',status:'paid',valor:10,pagamento:'pix'},{pedido_id:'checkout:abc',tipo_oferta:'checkout_abandonment',evento:'checkout_abandonment',status:'abandoned',valor:9.9,pagamento:'pix'}];
+ const r=pagamentos(vendas)[0];assert.equal(r.pedidos,1);assert.equal(r.abandonos,1);assert.equal(r.aprovacao,1);assert.equal(r.valor,10);
+ const geral=resumo(vendas,[]);assert.equal(geral.pedidos,1);assert.equal(geral.aprovacao,1);assert.equal(geral.vendas,1);
+});

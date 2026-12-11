@@ -1,7 +1,7 @@
 // Contas do tracker (puras, testadas em teste.mjs). Uma moeda por vez: BRL e USD não se somam.
-import { cpaMaximo } from './regras.js?v=20261211b';
-import { diaDe, soma, div, aquisicoes, converterGastos, normalizarProduto, lista } from './metricas.js?v=20261211b';
-export { diaDe, aquisicoes, converterGastos } from './metricas.js?v=20261211b';
+import { cpaMaximo } from './regras.js?v=20261211c';
+import { diaDe, soma, div, aquisicoes, converterGastos, normalizarProduto, lista } from './metricas.js?v=20261211c';
+export { diaDe, aquisicoes, converterGastos } from './metricas.js?v=20261211c';
 
 export const codigo = c => String(c.id).slice(0, 8);
 const correspondeProduto = (v, c) => (v.produto_id && lista(c.dados?.teste?.produtos_cakto_ids).includes(String(v.produto_id)))
@@ -42,8 +42,8 @@ export function resumo(vendas, gastos, impostos = {}, plano = {}) {
     roas: div(liquido, anuncios + impostoMeta), roi: div(lucro, custos), margem: div(lucro, liquido),
     pendentes: soma(st('waiting_payment'), v => v.valor), reembolsadas: soma(reembolsadas, v => v.valor),
     reembolso: div(aquisicoes(reembolsadas).length, concluidas), chargeback: div(aquisicoes(contestadas).length, concluidas),
-    aprovacao: div(pagas.length, vendas.length),
-    vendas: compras.length, itensPagos: pagas.length, pedidos: vendas.length, cliques: soma(gastos, g => g.cliques), cpa: div(anuncios * (1 + (Number(impostos.meta) || 0) / 100), compras.length),
+    aprovacao: div(pagas.length, vendas.filter(v => v.tipo_oferta !== 'checkout_abandonment').length),
+    vendas: compras.length, itensPagos: pagas.length, pedidos: vendas.filter(v => v.tipo_oferta !== 'checkout_abandonment').length, cliques: soma(gastos, g => g.cliques), cpa: div(anuncios * (1 + (Number(impostos.meta) || 0) / 100), compras.length),
   };
 }
 

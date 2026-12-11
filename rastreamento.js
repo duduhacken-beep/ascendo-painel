@@ -2,9 +2,9 @@
 // Dados de mídia ficam em uma linha de `config` por oferta (id "meta:<cartão>"), vinda da planilha do
 // Gerenciador de Anúncios ou da função meta-sync: { moeda, origem, atualizado, linhas: [...], publico: [...] }
 
-import { dataVenda, diaDe, FUSO, soma, aquisicoes } from './metricas.js?v=20261211b';
-import { resumo } from './tracker.js?v=20261211b';
-export { diaDe } from './metricas.js?v=20261211b';
+import { dataVenda, diaDe, FUSO, soma, aquisicoes } from './metricas.js?v=20261211c';
+import { resumo } from './tracker.js?v=20261211c';
+export { diaDe } from './metricas.js?v=20261211c';
 const div = (a, b) => (b > 0 ? a / b : null);
 
 export const METRICAS = ['gasto', 'impressoes', 'alcance', 'cliques', 'visitas', 'ver_conteudo', 'checkouts', 'compras', 'video3s', 'thruplay'];
@@ -217,8 +217,8 @@ export function pagamentos(vendas) {
   return [...new Set(vendas.map(v => v.pagamento || 'não informado'))].map(forma => {
     const l = vendas.filter(v => (v.pagamento || 'não informado') === forma), com = (...s) => l.filter(v => s.includes(v.status)).length;
     const aprovadas = com('paid');
-    return { forma, pedidos: l.length, aprovadas, pendentes: com('waiting_payment'), expiradas: com('expired', 'canceled'), recusadas: com('refused'), abandonos: l.filter(v => v.evento === 'checkout_abandonment').length,
-      devolvidas: com('refunded', 'chargedback'), aprovacao: div(aprovadas, l.length), valor: soma(l.filter(v => v.status === 'paid'), v => v.valor) };
+    return { forma, pedidos: l.filter(v => v.tipo_oferta !== 'checkout_abandonment').length, aprovadas, pendentes: com('waiting_payment'), expiradas: com('expired', 'canceled'), recusadas: com('refused'), abandonos: l.filter(v => v.evento === 'checkout_abandonment').length,
+      devolvidas: com('refunded', 'chargedback'), aprovacao: div(aprovadas, l.filter(v => v.tipo_oferta !== 'checkout_abandonment').length), valor: soma(l.filter(v => v.status === 'paid'), v => v.valor) };
   }).sort((a, b) => b.valor - a.valor);
 }
 
