@@ -1,5 +1,6 @@
-// Aba Orçamento: caixa da operação, lançado à mão. Não entra no lucro da Análise e não converte câmbio.
-import { esc } from './regras.js?v=20261211c';
+// Aba Orçamento: caixa da operação. Vendas e reembolsos da Cakto entram sozinhos; o resto é lançado à mão. Não converte câmbio.
+import { esc } from './regras.js?v=20261211d';
+import { diaLocal, dataVenda } from './metricas.js?v=20261211d';
 
 const CICLOS = [['mensal', 'Mensal'], ['anual', 'Anual']];
 const QUEM = [['ambos', 'Os dois'], ['Eduardo', 'Eduardo'], ['Kaio', 'Kaio']];
@@ -9,6 +10,23 @@ const AJUSTE = 'Ajuste de saldo';
 const CATEGORIAS = { entrada: ['Vendas', 'Aporte', 'Outros'], saida: ['Gastos fixos', 'Anúncios', 'Ferramentas', 'Produto', 'Taxas e impostos', 'Outros'] };
 
 const centavos = n => Math.round(n * 100) / 100;
+
+// Antes desta data as vendas eram teste da equipe.
+export const INICIO_AUTOMATICO = '2026-12-11';
+// Entrada = valor sem a taxa da Cakto, no dia do pagamento. Reembolso/chargeback = saída no dia em que aconteceu,
+// somando a taxa que a Cakto não devolve.
+export function movsDeVendas(vendas) {
+  return vendas.filter(v => ['paid', 'refunded', 'chargedback'].includes(v.status)).flatMap(v => {
+    const data = diaLocal(dataVenda(v));
+    if (!(data >= INICIO_AUTOMATICO)) return [];
+    const liquido = centavos(Number(v.valor) - (Number(v.taxas) || 0));
+    const mov = (sufixo, dados) => ({ id: `venda:${v.pedido_id}${sufixo}`, dados: { descricao: v.produto || 'Venda', moeda: v.moeda || 'BRL', quem: 'ambos', auto: true, ...dados } });
+    const entrada = mov('', { tipo: 'entrada', categoria: 'Vendas', valor: liquido, data });
+    if (v.status === 'paid') return [entrada];
+    return [entrada, mov(':devolucao', { tipo: 'saida', categoria: v.status === 'refunded' ? 'Reembolsos' : 'Chargebacks',
+      valor: centavos(liquido + (Number(v.taxas_retidas) || 0)), data: diaLocal(v.status_evento_em || v.recebido_em || data) })];
+  });
+}
 const somar = lista => centavos(lista.reduce((t, x) => t + Number(x.valor), 0));
 
 // quanto pesa por mês: anual dividido por 12, inativa fora
@@ -69,7 +87,9 @@ const ver = { moeda: 'BRL', mes: '', todos: false, categoria: '' };
 
 // ponytail: cada despesa fixa ("despesa:...") e movimentação ("mov:...") é uma linha de `config`;
 // apagar só marca `apagada`.
-export function orcamento(tela, { fixas, movs, db, salvou, falhou, avisar }) {
+export function orcamento(tela, ctx) {
+  const { fixas, vendas = [], db, salvou, falhou, avisar } = ctx;
+  const movs = [...ctx.movs, ...movsDeVendas(vendas)];
   const { moeda } = ver, mes = ver.mes || hoje().slice(0, 7);
   const dados = movs.map(x => x.dados);
   const f = fluxo(dados, moeda, mes);
@@ -106,7 +126,7 @@ export function orcamento(tela, { fixas, movs, db, salvou, falhou, avisar }) {
       <select data-categoria aria-label="Categoria">${itens([['', 'Todas categorias'], ...categorias.map(c => [c, c])], ver.categoria)}</select></div></div>
     <div class="tabela vidro"><table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Quem</th><th>Valor</th></tr></thead><tbody>
       ${extrato.map(({ id, dados: m }) => `<tr data-mov="${esc(id)}" tabindex="0">
-        <td>${dataBR(m.data)}</td><td>${esc(m.descricao)}</td><td>${esc(m.categoria)}</td><td>${rotulo(QUEM, m.quem)}</td>
+        <td>${dataBR(m.data)}</td><td>${esc(m.descricao)}${m.auto ? ' <span class="selo">Cakto</span>' : ''}</td><td>${esc(m.categoria)}</td><td>${rotulo(QUEM, m.quem)}</td>
         <td class="${m.tipo === 'entrada' ? 'pos' : 'neg'}">${m.tipo === 'entrada' ? '+' : '−'} ${din(m.valor, m.moeda)}</td></tr>`).join('') || '<tr><td colspan="5">Nenhuma movimentação. Comece em "Lançar movimentação".</td></tr>'}
     </tbody></table></div>`;
 
@@ -151,6 +171,7 @@ export function orcamento(tela, { fixas, movs, db, salvou, falhou, avisar }) {
   };
 
   const abrirMov = item => {
+    if (item?.dados.auto) return avisar('Lançamento automático da Cakto: não é editável');
     const d = item?.dados || { moeda, tipo: 'saida', data: hoje() };
     const daCategoria = tipo => (d.categoria === AJUSTE ? [AJUSTE] : CATEGORIAS[tipo]).map(c => [c, c]);
     modal({
@@ -180,7 +201,7 @@ export function orcamento(tela, { fixas, movs, db, salvou, falhou, avisar }) {
     },
   });
 
-  const redesenhar = () => orcamento(tela, { fixas, movs, db, salvou, falhou, avisar });
+  const redesenhar = () => orcamento(tela, ctx);
   tela.querySelectorAll('[data-moeda]').forEach(b => (b.onclick = () => { ver.moeda = b.dataset.moeda; redesenhar(); }));
   tela.querySelector('[data-mes]').onchange = e => { ver.mes = e.target.value; redesenhar(); };
   tela.querySelector('[data-todos]').onchange = e => { ver.todos = !!e.target.value; redesenhar(); };

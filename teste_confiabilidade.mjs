@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {lerTudo} from './paginacao.js';
 import {estadoMeta,montar,intervalo} from './tabelameta.js';
-import {porNivel,pixel,lerPlanilha,pagamentos} from './rastreamento.js';
+import {semUtm,porNivel,pixel,lerPlanilha,pagamentos} from './rastreamento.js';
+import {movsDeVendas,saldo} from './orcamento.js';
 import {diaLocal,aquisicoes,fatorCambio} from './metricas.js';
 import {linkUTM,daOferta,resumo} from './tracker.js';
 import {avaliar,emTeste} from './emteste.js';
@@ -73,7 +74,7 @@ test('moeda sem câmbio nunca é convertida implicitamente',()=>{
  assert.equal(fatorCambio('EUR','USD',{cambio:5.6}),null);
  const c={id:'abcdefgh-1',dados:{pais:'México',ticket:10,teste:{cpa_alvo:5}}};
  const r=avaliar(c,[],[{oferta_id:c.id,dia:'2026-12-10',moeda:'EUR',tipo:'anuncio',valor:10}]);
- assert.equal(r.diagnostico.estado,'Sem parâmetros');
+ assert.equal(r.midia,null);assert.equal(r.contribuicao,null); // sem câmbio fica vazio, nunca zero
 });
 test('expiração e recusa saem da pendência',()=>{
  const p=pagamentos([{status:'expired',pagamento:'pix'},{status:'refused',pagamento:'pix'}])[0];
@@ -101,4 +102,13 @@ test('abandono sem pedido fica em Abandonos e não reduz aprovação dos pagamen
  const vendas=[{pedido_id:'pago',status:'paid',valor:10,pagamento:'pix'},{pedido_id:'checkout:abc',tipo_oferta:'checkout_abandonment',evento:'checkout_abandonment',status:'abandoned',valor:9.9,pagamento:'pix'}];
  const r=pagamentos(vendas)[0];assert.equal(r.pedidos,1);assert.equal(r.abandonos,1);assert.equal(r.aprovacao,1);assert.equal(r.valor,10);
  const geral=resumo(vendas,[]);assert.equal(geral.pedidos,1);assert.equal(geral.aprovacao,1);assert.equal(geral.vendas,1);
+});
+test('order bump não vira pedido e venda da Cakto entra no orçamento',()=>{
+ const v=(id,tipo_oferta,valor,x={})=>({pedido_id:id,tipo_oferta,valor,taxas:1,status:'paid',moeda:'USD',pago_em:'2026-12-12T01:40:00Z',...x});
+ const venda=[v('p','main',14),v('b','orderbump',4)];
+ assert.equal(pagamentos(venda)[0].pedidos,1);assert.equal(semUtm(venda),1);
+ assert.deepEqual(movsDeVendas(venda).map(m=>[m.dados.tipo,m.dados.valor,m.dados.data]),[['entrada',13,'2026-12-11'],['entrada',3,'2026-12-11']]);
+ const dev=movsDeVendas([v('p','main',14,{status:'refunded',taxas_retidas:0.5,status_evento_em:'2026-12-20T15:00:00Z'})]);
+ assert.equal(saldo(dev.map(m=>m.dados),'USD'),-0.5);assert.equal(dev[1].dados.data,'2026-12-20');
+ assert.equal(movsDeVendas([v('t','main',90,{pago_em:'2026-11-30T18:00:00Z'}),v('x','main',9,{status:'expired'})]).length,0);
 });

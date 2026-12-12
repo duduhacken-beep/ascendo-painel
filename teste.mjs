@@ -53,7 +53,7 @@ assert.equal(r.lucro, 60 - 20 - 6 - 1);
 assert.equal(r.roas, 60 / 21);
 assert.equal(r.vendas, 2);
 assert.equal(r.cpa, 10.5);
-assert.equal(r.aprovacao, 2 / 4);
+assert.equal(r.aprovacao, 3 / 4); // reembolsada também foi aprovada
 assert.equal(r.reembolso, 1 / 3);
 assert.equal(resumo([], []).roas, null);
 assert.equal(cpaDaOferta(card, f.vendas, f.gastos).acima, false);
@@ -74,20 +74,8 @@ const t = (dados, vs, gasto) => avaliar({ ...card, dados: { pais: 'Brasil', tick
 const semParam = t({}, [], 0);
 assert.equal(semParam.equilibrio, 25.92);
 assert.equal(semParam.alvo, 25.92);
-const meta6 = { teste: { contribuicao: '6' } };
 assert.equal(t({ teste: { cpa_alvo: '10.50', contribuicao: '6' } }, [], 0).alvo, 10.5);
 assert.equal(t({ teste: { cpa_alvo: '', contribuicao: '6' } }, [], 0).alvo, 25.92 - 6);
-assert.equal(t({ teste: { cpa_alvo: '0' } }, [], 10).diagnostico.estado, 'Sem parâmetros');
-assert.equal(t({ teste: { cpa_alvo: '10' } }, [], 30).diagnostico.estado, 'Pausar');
-assert.equal(t({ teste: { cpa_alvo: '10' } }, [v('paid', 29.9)], 15).diagnostico.estado, 'Revisar');
-assert.deepEqual([10, 20, 40, 60].map(g => t(meta6, [], g).diagnostico.estado), ['Continuar', 'Revisar', 'Revisar', 'Pausar']);
-assert.equal(t({ teste: { perda_max: '15' } }, [], 15).diagnostico.estado, 'Pausar');
-assert.equal(t({ pais: '' }, [], 5).diagnostico.estado, 'Sem parâmetros');
-assert.equal(t({}, [v('paid', 29.9)], 40).diagnostico.estado, 'Revisar');
-assert.equal(t({ corte_dias: '2' }, [v('paid', 29.9)], 40).diagnostico.estado, 'Pausar');
-assert.equal(t({}, [v('paid', 29.9)], 10).diagnostico.estado, 'Continuar');
-const pronta = { teste: { meta_vendas: '1', meta_dias: '1', janela_recente: '7', perdas: '5', perda_max: '100', medicao: 'ok', entrega: 'ok' } };
-assert.equal(t(pronta, [v('paid', 29.9)], 10).diagnostico.estado, 'Candidata à escala');
 const dolar = avaliar({ ...card, dados: { pais: 'EUA', ticket: 9.9, teste: { cambio: '5' } } }, [], [{ dia: '2026-11-30', tipo: 'anuncio', valor: 50, moeda: 'BRL', oferta_id: card.id }], {}, hoje);
 assert.equal(dolar.midia, 10);
 const fun = t({ teste: { impressoes: '10000', visitas: '100', checkouts: '10', ref_ctr: '1', ref_checkout: '20' } }, [], 10).funil;
@@ -105,7 +93,7 @@ assert.equal(junto.linhas.length, 2);
 const g = gastosComMeta([{ dia: '2026-11-30', tipo: 'anuncio', valor: 9, oferta_id: 'x' }, { dia: '2026-11-28', tipo: 'anuncio', valor: 9, oferta_id: 'x' }], { x: junto });
 assert.deepEqual(g.map(y => y.valor).sort((a, b) => a - b), [2, 9, 1234.5]); // o lançamento à mão do dia importado sai
 const ads = porNivel('anuncio', [{ anuncio: 'A', anuncio_id: '7', gasto: 10 }, { anuncio: 'B', gasto: 80 }], [v('paid', 30, { utm_content: 'nome antigo|7' })], { alvo: 18, equilibrio: 24 });
-assert.deepEqual(ads.map(a => [a.nome, a.vendas, a.selo[0]]), [['A', 1, 'Escalar'], ['B', 0, 'Matar']]);
+assert.deepEqual(ads.map(a => [a.nome, a.vendas]), [['A', 1], ['B', 0]]);
 assert.equal(mapaDeCalor([v('paid', 1, { recebido_em: '2026-11-30T15:00:00' })]).melhorHora, 15);
 assert.equal(pagamentos([v('paid', 10, { pagamento: 'pix' }), v('waiting_payment', 10, { pagamento: 'pix' })])[0].aprovacao, 0.5);
 assert.equal(pixel([{ compras: 3 }], [v('paid', 1), v('paid', 1)]).diferenca, 0.5);
@@ -114,9 +102,6 @@ const dd = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 const ex = exemplos(dd);
 const metas = Object.fromEntries(ex.config.map(c => [c.id.slice(5), c.dados]));
 const gx = gastosComMeta([], metas);
-assert.deepEqual(ex.cartoes.map(c => avaliar(c, ex.vendas, gx).diagnostico.estado), ['Pausar', 'Revisar', 'Candidata à escala']);
-const selos = id => porNivel('anuncio', metas[id].linhas, ex.vendas.filter(x => x.utm_campaign === id), { alvo: 18.43, equilibrio: 24.43 }).map(a => `${a.nome.split(':')[0]} ${a.vendas} ${a.selo[0]}`);
-console.log(selos('ruim'), selos('medio'), selos('bom'));
 console.log('ok');
 
 // tabela no formato da Utmify

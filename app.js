@@ -1,18 +1,18 @@
-import { db, URL_WEBHOOK } from './dados.js?v=20261211c';
-import { analise as telaAnalise } from './analise.js?v=20261211c';
-import { cpaDaOferta } from './tracker.js?v=20261211c';
-import { tarefas as telaTarefas } from './tarefas.js?v=20261211c';
-import { orcamento as telaOrcamento } from './orcamento.js?v=20261211c';
-import { avaliar, emTeste } from './emteste.js?v=20261211c';
-import { exemplos } from './exemplos.js?v=20261211c';
-import { gastosComMeta } from './rastreamento.js?v=20261211c';
-import { abertura, prepararLogin } from './entrada.js?v=20261211c';
-import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=20261211c';
+import { db, URL_WEBHOOK } from './dados.js?v=20261211d';
+import { analise as telaAnalise } from './analise.js?v=20261211d';
+import { cpaDaOferta } from './tracker.js?v=20261211d';
+import { tarefas as telaTarefas } from './tarefas.js?v=20261211d';
+import { orcamento as telaOrcamento } from './orcamento.js?v=20261211d';
+import { emTeste } from './emteste.js?v=20261211d';
+import { exemplos } from './exemplos.js?v=20261211d';
+import { gastosComMeta } from './rastreamento.js?v=20261211d';
+import { abertura, prepararLogin } from './entrada.js?v=20261211d';
+import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=20261211d';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
-const FLUXO = [['mineracao', 'Mineração'], ['observacao', 'Em observação'], ['modelagem', 'Modelagem'], ['criacao', 'Criação'], ['prontas', 'Prontas'], ['teste', 'Em teste'], ['escalaveis', 'Escaláveis']];
+const FLUXO = [['mineracao', 'Mineração'], ['observacao', 'Em observação'], ['modelagem', 'Modelagem'], ['criacao', 'Criação'], ['prontas', 'Prontas'], ['teste', 'Ativas'], ['escalaveis', 'Escaláveis']];
 const SAIDAS = [['rejeitadas', 'Ofertas rejeitadas'], ['descartadas', 'Descartadas'], ['reciclagem', 'Reciclagem']];
 const BUMPS = ['orderbumps', 'Order Bumps']; // lista própria, fora das fases do fluxo
 const LISTAS = [FLUXO[0], SAIDAS[0], FLUXO[1], BUMPS, ...FLUXO.slice(2), ...SAIDAS.slice(1)]; // rejeitadas ao lado da Mineração; Order Bumps depois de Em observação
@@ -278,8 +278,8 @@ function abrirCartao(c) {
         <div><label for="k-${f}-${i}">${esc(t)}</label>${f === 'modelagem' && d.sugestoes?.[i] ? `<details><summary>Sugestão do agente</summary><p class="sugestao">${esc(d.sugestoes[i])}</p></details>` : ''}<textarea data-fase="${f}" data-desc="${i}" placeholder="O que vamos fazer" aria-label="Descrição: ${esc(t)}">${esc(it.desc)}</textarea></div></div>`; }).join('')}
       ${f === 'criacao' ? `<label>Código do layout da página<textarea name="layout" placeholder="Cole aqui o layout sugerido na Modelagem">${esc(d.layout)}</textarea></label><div class="links">${d.layout_sugerido ? '<button type="button" class="btn" data-importar>Importar layout sugerido</button>' : ''}<button type="button" class="btn" data-baixar>Baixar layout (.html)</button></div>` : ''}
     </fieldset>`).join('')}
-    ${c.lista === 'teste' ? `<fieldset><legend>Em teste</legend><div class="grade">
-      ${opcoes('conta', 'Conta usada', d.conta, [['', 'Nenhuma'], ...contas.map(x => [x.id, x.nome])])}${campo('inicio_teste', 'Início do teste', d.inicio_teste, 'type="date"')}
+    ${c.lista === 'teste' ? `<fieldset><legend>Ativa</legend><div class="grade">
+      ${opcoes('conta', 'Conta usada', d.conta, [['', 'Nenhuma'], ...contas.map(x => [x.id, x.nome])])}${campo('inicio_teste', 'Início', d.inicio_teste, 'type="date"')}
       ${campo('corte_gasto', 'Gastar até X sem venda', d.corte_gasto, 'type="number" step="0.01"')}${campo('corte_dias', 'Avaliar após N dias', d.corte_dias, 'type="number"')}
     </div></fieldset>` : ''}
     <fieldset><legend>Observações</legend>${area('obs', 'Notas livres', d.obs)}</fieldset>
@@ -354,7 +354,7 @@ const analise = tela => telaAnalise(tela, {
   apagou: (tabela, id) => { gastos = gastos.filter(x => x.id !== id); juntarGastos(); render(); },
 });
 
-/* ---------- Ofertas em teste ---------- */
+/* ---------- Ofertas Ativas ---------- */
 let verExemplos = false;
 const alternarExemplos = () => { verExemplos = !verExemplos; render(); };
 // exemplos para a equipe entender a aba: vivem só na tela, nada vai para o banco
@@ -427,8 +427,7 @@ function notificacoes(tela) {
   const cpas = cartoes.filter(c => ['teste', 'escalaveis'].includes(c.lista)).map(c => ({ c, o: cpaDaOferta(c, vendas, gastosTodos) }));
   const a = [...alertas(cartoes, contas),
     ...cpas.filter(x => x.o.acima).map(x => ({ texto: `CPA acima do máximo em "${x.c.titulo}": ${x.o.real.toFixed(2)} contra ${x.o.max.valor.toFixed(2)}`, cartao: x.c.id })),
-    ...cpas.filter(x => x.o.semVenda && Number(x.c.dados?.corte_gasto) > 0 && x.o.gasto >= Number(x.c.dados.corte_gasto)).map(x => ({ texto: `"${x.c.titulo}" gastou ${x.o.gasto.toFixed(2)} sem venda`, cartao: x.c.id })),
-    ...cartoes.filter(c => c.lista === 'teste').map(c => ({ c, d: avaliar(c, vendas, gastosTodos, impostos).diagnostico })).filter(x => ['Pausar', 'Revisar'].includes(x.d.estado)).map(x => ({ texto: `${x.d.estado} "${x.c.titulo}": ${x.d.motivo}`, ir: 'teste' }))];
+    ...cpas.filter(x => x.o.semVenda && Number(x.c.dados?.corte_gasto) > 0 && x.o.gasto >= Number(x.c.dados.corte_gasto)).map(x => ({ texto: `"${x.c.titulo}" gastou ${x.o.gasto.toFixed(2)} sem venda`, cartao: x.c.id }))];
   const quando = d => new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
   tela.innerHTML = `
     <div class="topo"><h1>Notificações</h1></div>
@@ -476,7 +475,7 @@ const tarefas = tela => telaTarefas(tela, {
   salvou: linha => { lista_tarefas = [...lista_tarefas.filter(x => x.id !== linha.id), ...(linha.dados.apagada ? [] : [linha])]; render(); },
 });
 const orcamento = tela => telaOrcamento(tela, {
-  fixas: lista_despesas, movs: lista_movs, db, avisar, falhou,
+  fixas: lista_despesas, movs: lista_movs, vendas, db, avisar, falhou,
   salvou: linha => {
     const trocar = lista => [...lista.filter(x => x.id !== linha.id), ...(linha.dados.apagada ? [] : [linha])];
     if (linha.id.startsWith('mov:')) lista_movs = trocar(lista_movs); else lista_despesas = trocar(lista_despesas);

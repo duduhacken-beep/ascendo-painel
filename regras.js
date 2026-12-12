@@ -1,5 +1,5 @@
 // Regras puras do painel (testadas em teste.mjs)
-import { diaLocal } from './metricas.js?v=20261211c';
+import { diaLocal } from './metricas.js?v=20261211d';
 
 // Cakto, venda no cartão: [percentual, taxa fixa, moeda]. Fonte: nota "Gateway — Cakto x Perfect Pay" (30/11/2026).
 const PADRAO = [4.99, 0.70, 'US$'];
@@ -88,7 +88,7 @@ export function alertas(cartoes, contas, hoje = new Date()) {
   contas.filter(c => ['restrita', 'bloqueada'].includes(c.status)).forEach(c => a.push({ texto: `Conta ${c.status}: ${c.nome}`, ir: 'contingencia' }));
   cartoes.filter(c => c.lista === 'teste').forEach(c => {
     const dias = diasNoAr(c.dados?.inicio_teste, hoje), limite = Number(c.dados?.corte_dias);
-    if (limite > 0 && dias != null && dias >= limite) a.push({ texto: `Hora de avaliar "${c.titulo}": ${dias} dias em teste`, cartao: c.id });
+    if (limite > 0 && dias != null && dias >= limite) a.push({ texto: `Hora de avaliar "${c.titulo}": ${dias} dias no ar`, cartao: c.id });
   });
   return a;
 }

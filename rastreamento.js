@@ -2,9 +2,9 @@
 // Dados de mídia ficam em uma linha de `config` por oferta (id "meta:<cartão>"), vinda da planilha do
 // Gerenciador de Anúncios ou da função meta-sync: { moeda, origem, atualizado, linhas: [...], publico: [...] }
 
-import { dataVenda, diaDe, FUSO, soma, aquisicoes } from './metricas.js?v=20261211c';
-import { resumo } from './tracker.js?v=20261211c';
-export { diaDe } from './metricas.js?v=20261211c';
+import { dataVenda, diaDe, FUSO, soma, aquisicoes } from './metricas.js?v=20261211d';
+import { resumo } from './tracker.js?v=20261211d';
+export { diaDe } from './metricas.js?v=20261211d';
 const div = (a, b) => (b > 0 ? a / b : null);
 
 export const METRICAS = ['gasto', 'impressoes', 'alcance', 'cliques', 'visitas', 'ver_conteudo', 'checkouts', 'compras', 'video3s', 'thruplay'];
@@ -138,7 +138,7 @@ function totais(linhas) {
   return t;
 }
 
-// ctx = { alvo, equilibrio, mult: [x1, x2, x3], fator: converte o gasto da planilha para a moeda da venda, com imposto }
+// ctx = { fator: converte o gasto da planilha para a moeda da venda, com imposto }
 export function porNivel(nivel, linhas, vendas, ctx = {}) {
   const { linha, utm } = NIVEIS[nivel], fator = ctx.fator ?? 1;
   const grupos = new Map();
@@ -159,21 +159,12 @@ export function porNivel(nivel, linhas, vendas, ctx = {}) {
     const liquido = r.liquido;
     const cpa = n ? div(gasto, n) : null;
     return {
-      nome: g.nome, id: g.id, chave: g.chave, linhasOrigem: g.linhas, vendasOrigem: g.vendas, ...t, gasto, vendas: n, liquido, lucro: r.lucro, custosAtribuidos: liquido - gasto - r.lucro, cpa, roas: div(liquido, gasto),
+      nome: g.nome, id: g.id, chave: g.chave, linhasOrigem: g.linhas, vendasOrigem: g.vendas, ...t, gasto, vendas: n, liquido, lucro: Number.isNaN(gasto) ? NaN : r.lucro, custosAtribuidos: liquido - gasto - r.lucro, cpa, roas: div(liquido, gasto),
       ctr: div(t.cliques, t.impressoes), cpc: div(gasto, t.cliques), cpm: div(gasto * 1000, t.impressoes),
       gancho: t.video3s ? div(t.video3s, t.impressoes) : null, retencao: div(t.thruplay, t.video3s),
-      visitaCheckout: div(t.checkouts, t.visitas), checkoutVenda: div(n, t.checkouts), selo: selo(gasto, n, cpa, ctx),
+      visitaCheckout: div(t.checkouts, t.visitas), checkoutVenda: div(n, t.checkouts),
     };
   }).sort((a, b) => b.lucro - a.lucro);
-}
-
-// mesma regra aprovada para a oferta (1×/2×/3× o CPA-alvo), aplicada a cada criativo
-export function selo(gasto, vendas, cpa, { alvo, equilibrio, mult = [1, 2, 3] } = {}) {
-  if (!(alvo > 0) || !gasto) return ['Sem dado', ''];
-  if (!vendas) return gasto >= alvo * mult[2] ? ['Matar', 'ruim'] : ['Observar', 'alerta'];
-  if (equilibrio > 0 && cpa <= alvo && cpa <= equilibrio) return ['Escalar', 'bom'];
-  if (cpa > equilibrio && gasto >= alvo * mult[2]) return ['Matar', 'ruim'];
-  return ['Observar', 'alerta'];
 }
 
 export function porDia(linhas, vendas, fator = 1) {
@@ -215,12 +206,15 @@ export function porPublico(meta, campo, fator = 1) {
 
 export function pagamentos(vendas) {
   return [...new Set(vendas.map(v => v.pagamento || 'não informado'))].map(forma => {
-    const l = vendas.filter(v => (v.pagamento || 'não informado') === forma), com = (...s) => l.filter(v => s.includes(v.status)).length;
-    const aprovadas = com('paid');
-    return { forma, pedidos: l.filter(v => v.tipo_oferta !== 'checkout_abandonment').length, aprovadas, pendentes: com('waiting_payment'), expiradas: com('expired', 'canceled'), recusadas: com('refused'), abandonos: l.filter(v => v.evento === 'checkout_abandonment').length,
-      devolvidas: com('refunded', 'chargedback'), aprovacao: div(aprovadas, l.filter(v => v.tipo_oferta !== 'checkout_abandonment').length), valor: soma(l.filter(v => v.status === 'paid'), v => v.valor) };
+    const l = vendas.filter(v => (v.pagamento || 'não informado') === forma), com = (...s) => aquisicoes(l.filter(v => s.includes(v.status))).length;
+    const aprovadas = com('paid'), pedidos = aquisicoes(l.filter(v => v.tipo_oferta !== 'checkout_abandonment')).length;
+    return { forma, pedidos, aprovadas, pendentes: com('waiting_payment'), expiradas: com('expired', 'canceled'), recusadas: com('refused'), abandonos: l.filter(v => v.evento === 'checkout_abandonment').length,
+      devolvidas: com('refunded', 'chargedback'), aprovacao: div(com('paid', 'refunded', 'chargedback'), pedidos), valor: soma(l.filter(v => v.status === 'paid'), v => v.valor) };
   }).sort((a, b) => b.valor - a.valor);
 }
+
+// compras (não itens) sem criativo identificado
+export const semUtm = vendas => aquisicoes(vendas.filter(v => v.status === 'paid')).filter(v => !v.utm_content).length;
 
 // o que o pixel da Meta contou × o que a Cakto confirmou × o que o nosso script viu
 export function pixel(linhas, vendas, eventos = []) {
@@ -230,17 +224,16 @@ export function pixel(linhas, vendas, eventos = []) {
   const etapas = [
     { nome: 'Visita na página', meta: medido('visitas') ? t.visitas : null, script: nosso('visita'), cakto: null },
     { nome: 'Visualização de conteúdo', meta: medido('ver_conteudo') ? t.ver_conteudo : null, script: null, cakto: null },
-    { nome: 'Início de checkout', meta: medido('checkouts') ? t.checkouts : null, script: nosso('checkout'), cakto: vendas.length },
+    { nome: 'Início de checkout', meta: medido('checkouts') ? t.checkouts : null, script: nosso('checkout'), cakto: aquisicoes(vendas).length },
     { nome: 'Compra', meta: medido('compras') ? t.compras : null, script: null, cakto: pagas },
   ];
   const diferenca = pagas && medido('compras') ? t.compras / pagas - 1 : null;
-  return { etapas, diferenca, metaSemVenda: medido('compras') && t.compras > 0 && !pagas, semUtm: vendas.filter(v => v.status === 'paid' && !v.utm_content).length, pagas };
+  return { etapas, diferenca, metaSemVenda: medido('compras') && t.compras > 0 && !pagas, semUtm: semUtm(vendas), pagas };
 }
 
 // avisos do que mudou; os limites (30% de queda no CTR, 25% de alta no CPA) são um ponto de partida, não padrão de mercado
 export function avisos(dias, porAnuncio, linhas, vendas) {
   const a = [];
-  porAnuncio.filter(x => x.selo[0] === 'Matar').forEach(x => a.push(`"${x.nome}" passou do limite sem se pagar: pausar o criativo.`));
   for (const x of porAnuncio) {
     const d = porDia(linhas.filter(l => l.anuncio === x.nome), []);
     if (d.length < 6) continue;
@@ -257,7 +250,7 @@ export function avisos(dias, porAnuncio, linhas, vendas) {
     const mudos = dias.filter(d => d.vendas > 0 && !d.compras && d.impressoes > 0);
     if (mudos.length) a.push(`O pixel não registrou compra em ${mudos.length} dia(s) que tiveram venda na Cakto.`);
   }
-  const semUtm = vendas.filter(v => v.status === 'paid' && !v.utm_content).length;
-  if (semUtm) a.push(`${semUtm} venda(s) sem criativo identificado: conferir o link com UTM.`);
+  const sem = semUtm(vendas);
+  if (sem) a.push(`${sem} venda(s) sem criativo identificado: conferir o link com UTM.`);
   return a;
 }

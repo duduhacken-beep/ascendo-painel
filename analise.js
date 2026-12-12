@@ -1,7 +1,7 @@
 // Tela de Análise. Recebe o contexto do app para não depender de variáveis globais.
-import { esc, formaFunil } from './regras.js?v=20261211c';
-import { agrupar, codigo, cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js?v=20261211c';
-import { converterGastos, diaLocal, moedaTexto, soma } from './metricas.js?v=20261211c';
+import { esc, formaFunil } from './regras.js?v=20261211d';
+import { agrupar, codigo, cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js?v=20261211d';
+import { converterGastos, diaLocal, moedaTexto, soma } from './metricas.js?v=20261211d';
 
 const filtro = { periodo: '7', moeda: 'BRL', produto: '', fonte: '', oferta: '' };
 const hojeMenos = n => diaLocal(new Date(Date.now() - n * 864e5));
@@ -71,7 +71,7 @@ export function analise(tela, ctx) {
     </div>
     <h2>Ofertas em andamento</h2>
     <div class="tabela vidro"><table><thead><tr><th>Oferta</th><th>Código UTM</th><th>CPA máximo</th><th>CPA real</th><th>Gasto</th><th>Vendas</th><th>ROAS</th></tr></thead><tbody>
-      ${ativas.map(c => { const o = cpaDaOferta(c, vendas, gastos, impostos, cartoes), m = o.moeda === 'BRL' ? 'R$' : 'US$'; return `<tr data-id="${esc(c.id)}" tabindex="0"><td>${esc(c.titulo)}</td><td>${codigo(c)}</td><td>${o.max ? `${o.max.moeda} ${o.max.valor.toFixed(2)}` : 'defina país e ticket'}</td><td>${o.real == null ? '—' : `<span class="selo ${o.acima ? 'ruim' : 'bom'}">${m} ${o.real.toFixed(2)}</span>`}</td><td>${m} ${o.gasto.toFixed(2)}</td><td>${o.vendas}</td><td>${vezes(o.roas)}</td></tr>`; }).join('') || '<tr><td colspan="7">Nenhuma oferta em Prontas, Em teste ou Escaláveis.</td></tr>'}
+      ${ativas.map(c => { const o = cpaDaOferta(c, vendas, gastos, impostos, cartoes), m = o.moeda === 'BRL' ? 'R$' : 'US$'; return `<tr data-id="${esc(c.id)}" tabindex="0"><td>${esc(c.titulo)}</td><td>${codigo(c)}</td><td>${o.max ? `${o.max.moeda} ${o.max.valor.toFixed(2)}` : 'defina país e ticket'}</td><td>${o.real == null ? '—' : `<span class="selo ${o.acima ? 'ruim' : 'bom'}">${m} ${o.real.toFixed(2)}</span>`}</td><td>${m} ${o.gasto.toFixed(2)}</td><td>${o.vendas}</td><td>${vezes(o.roas)}</td></tr>`; }).join('') || '<tr><td colspan="7">Nenhuma oferta em Prontas, Ativas ou Escaláveis.</td></tr>'}
     </tbody></table></div>
     <div class="integracoes">
       <article class="bloco vidro"><h2>Lançar gasto</h2>

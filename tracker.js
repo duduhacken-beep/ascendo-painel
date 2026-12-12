@@ -1,7 +1,7 @@
 // Contas do tracker (puras, testadas em teste.mjs). Uma moeda por vez: BRL e USD não se somam.
-import { cpaMaximo } from './regras.js?v=20261211c';
-import { diaDe, soma, div, aquisicoes, converterGastos, normalizarProduto, lista } from './metricas.js?v=20261211c';
-export { diaDe, aquisicoes, converterGastos } from './metricas.js?v=20261211c';
+import { cpaMaximo } from './regras.js?v=20261211d';
+import { diaDe, soma, div, aquisicoes, converterGastos, normalizarProduto, lista } from './metricas.js?v=20261211d';
+export { diaDe, aquisicoes, converterGastos } from './metricas.js?v=20261211d';
 
 export const codigo = c => String(c.id).slice(0, 8);
 const correspondeProduto = (v, c) => (v.produto_id && lista(c.dados?.teste?.produtos_cakto_ids).includes(String(v.produto_id)))
@@ -36,14 +36,15 @@ export function resumo(vendas, gastos, impostos = {}, plano = {}) {
   const custoPedidos = compras.length * (Number(plano.custos) || 0);
   const taxasRetidas = soma([...reembolsadas, ...contestadas], v => v.taxas_retidas);
   const custos = anuncios + despesas + produto + impostoVenda + impostoMeta + provisao + custoPedidos + taxasRetidas, lucro = liquido - custos;
+  const pedidos = aquisicoes(vendas.filter(v => v.tipo_oferta !== 'checkout_abandonment')).length;
   const concluidas = aquisicoes([...pagas, ...reembolsadas, ...contestadas]).length;
   return {
     bruto, liquido, anuncios, despesas, produto, taxas, impostoVenda, impostoMeta, impostos: impostoVenda + impostoMeta, lucro, provisao, custoPedidos, taxasRetidas,
     roas: div(liquido, anuncios + impostoMeta), roi: div(lucro, custos), margem: div(lucro, liquido),
     pendentes: soma(st('waiting_payment'), v => v.valor), reembolsadas: soma(reembolsadas, v => v.valor),
     reembolso: div(aquisicoes(reembolsadas).length, concluidas), chargeback: div(aquisicoes(contestadas).length, concluidas),
-    aprovacao: div(pagas.length, vendas.filter(v => v.tipo_oferta !== 'checkout_abandonment').length),
-    vendas: compras.length, itensPagos: pagas.length, pedidos: vendas.filter(v => v.tipo_oferta !== 'checkout_abandonment').length, cliques: soma(gastos, g => g.cliques), cpa: div(anuncios * (1 + (Number(impostos.meta) || 0) / 100), compras.length),
+    aprovacao: div(aquisicoes([...pagas, ...reembolsadas, ...contestadas]).length, pedidos),
+    vendas: compras.length, itensPagos: pagas.length, pedidos, cliques: soma(gastos, g => g.cliques), cpa: div(anuncios * (1 + (Number(impostos.meta) || 0) / 100), compras.length),
   };
 }
 

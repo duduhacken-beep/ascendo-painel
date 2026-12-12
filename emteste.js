@@ -1,9 +1,9 @@
-// Aba Ofertas em teste: planejamento, acompanhamento e diagnóstico. Só recomenda: não move cartão nem pausa anúncio.
-import { PAISES, cpaMaximo, diasNoAr, esc, formaFunil } from './regras.js?v=20261211c';
-import { codigo, filtrar, resumo } from './tracker.js?v=20261211c';
-import { CORTES_PUBLICO, avisos, doUtm, juntarPlanilha, lerPlanilha, mapaDeCalor, pagamentos, pixel, porDia, porNivel, porPublico } from './rastreamento.js?v=20261211c';
-import { tabelaMeta } from './tabelameta.js?v=20261211c';
-import { aquisicoes, converterGastos, diaDe as dia, diaLocal, dataVenda, fatorCambio, moedaTexto, lista as separarLista } from './metricas.js?v=20261211c';
+// Aba Ofertas Ativas: planejamento e acompanhamento. Não move cartão nem pausa anúncio.
+import { PAISES, cpaMaximo, diasNoAr, esc, formaFunil } from './regras.js?v=20261211d';
+import { codigo, filtrar, resumo } from './tracker.js?v=20261211d';
+import { CORTES_PUBLICO, avisos, doUtm, juntarPlanilha, lerPlanilha, mapaDeCalor, pagamentos, pixel, porDia, porNivel, porPublico } from './rastreamento.js?v=20261211d';
+import { tabelaMeta } from './tabelameta.js?v=20261211d';
+import { aquisicoes, converterGastos, diaDe as dia, diaLocal, dataVenda, fatorCambio, moedaTexto, lista as separarLista } from './metricas.js?v=20261211d';
 
 const num = v => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 const div = (a, b) => (b > 0 ? a / b : null);
@@ -38,6 +38,8 @@ export function avaliar(c, vendas, gastos, impostos = {}, hoje = new Date(), aut
   const contribuicao = r.lucro;
   const perda = Math.max(0, -contribuicao);
   const dias = diasNoAr(d.inicio_teste, hoje);
+  // gasto em outra moeda sem câmbio: os números que dependem da mídia ficam vazios em vez de zero
+  const sc = v => (foraDaMoeda ? null : v);
 
   // indicadores de escala: ok true = atingido, false = pendente, null = inconclusivo
   const janela = num(p.janela_recente);
@@ -46,26 +48,25 @@ export function avaliar(c, vendas, gastos, impostos = {}, hoje = new Date(), aut
   const midiaRecente = desdeRecente ? soma(f.gastos.filter(g => g.tipo === 'anuncio' && g.dia >= desdeRecente), g => g.valor) * (1 + impMeta) : 0;
   const cpaRecente = div(midiaRecente, recentes);
   const diasComVenda = new Set(pagas.map(dia)).size;
-  const concluidas = pagas.length + f.vendas.filter(v => ['refunded', 'chargedback'].includes(v.status)).length;
-  const devolucoes = div(concluidas - pagas.length, concluidas);
+  const devolucoes = r.reembolso == null ? null : r.reembolso + r.chargeback;
   const meta = (v, m) => (num(m) > 0 ? v >= num(m) : null);
   const conferido = v => (v === 'ok' ? true : v === 'falha' ? false : null);
   const cpaOk = v => (v == null || !(alvo > 0) ? null : v <= alvo);
   const indicadores = [
     { nome: 'Compras aprovadas', atual: pagas.length, meta: num(p.meta_vendas), ok: meta(pagas.length, p.meta_vendas) },
     { nome: 'Dias com venda', atual: diasComVenda, meta: num(p.meta_dias), ok: meta(diasComVenda, p.meta_dias) },
-    { nome: 'CPA dentro do alvo', atual: cpa, meta: alvo, din: true, ok: cpaOk(cpa) },
-    { nome: janela > 0 ? `CPA dos últimos ${janela} dias` : 'CPA recente', atual: cpaRecente, meta: janela > 0 ? alvo : null, din: true, ok: cpaOk(cpaRecente) },
-    { nome: 'Contribuição após mídia positiva', atual: contribuicao, meta: 0, din: true, ok: pagas.length ? contribuicao > 0 : null },
+    { nome: 'CPA dentro do alvo', atual: sc(cpa), meta: alvo, din: true, ok: cpaOk(sc(cpa)) },
+    { nome: janela > 0 ? `CPA dos últimos ${janela} dias` : 'CPA recente', atual: sc(cpaRecente), meta: janela > 0 ? alvo : null, din: true, ok: cpaOk(sc(cpaRecente)) },
+    { nome: 'Contribuição após mídia positiva', atual: sc(contribuicao), meta: 0, din: true, ok: pagas.length && !foraDaMoeda ? contribuicao > 0 : null },
     { nome: 'Reembolso e chargeback na provisão (%)', atual: devolucoes == null ? null : Math.round(devolucoes * 1000) / 10, meta: num(p.perdas), ok: devolucoes == null || num(p.perdas) == null ? null : devolucoes <= pctPerdas },
-    { nome: 'Teto de perda respeitado', atual: perda, meta: num(p.perda_max), din: true, ok: num(p.perda_max) > 0 ? perda < num(p.perda_max) : null },
+    { nome: 'Teto de perda respeitado', atual: sc(perda), meta: num(p.perda_max), din: true, ok: num(p.perda_max) > 0 && !foraDaMoeda ? perda < num(p.perda_max) : null },
     { nome: 'Medição conciliada', ok: conferido(p.medicao) },
     { nome: 'Página, pagamento e entrega funcionando', ok: conferido(p.entrega) },
   ];
 
   // funil: impressões, visitas e checkouts são digitados até a Meta e o script da página; sem o número, vale o que a Cakto registrou
   const cliques = r.cliques || null, impressoes = num(p.impressoes) ?? (auto.impressoes || null), visitas = num(p.visitas) ?? (auto.visitas || null);
-  const checkouts = num(p.checkouts) ?? (auto.checkouts || f.vendas.length || null);
+  const checkouts = num(p.checkouts) ?? (auto.checkouts || aquisicoes(f.vendas).length || null);
   const passo = (nome, de, para, ref, mexer) => {
     const taxa = de > 0 && para != null ? para / de : null;
     const referencia = num(ref) > 0 ? num(ref) / 100 : null;
@@ -84,54 +85,26 @@ export function avaliar(c, vendas, gastos, impostos = {}, hoje = new Date(), aut
     tem: visitas > 0 ? pagas.length / visitas : null,
   };
 
-  const x = [num(p.x1) || 1, num(p.x2) || 2, num(p.x3) || 3];
-  const diz = (estado, cor, motivo) => ({ estado, cor, motivo });
-  const diagnostico = () => {
-    if (p.entrega === 'falha') return diz('Pausar', 'ruim', 'Falha em página, pagamento ou entrega: interromper o tráfego afetado.');
-    if (foraDaMoeda) return diz('Sem parâmetros', 'alerta', 'Há gastos em outra moeda sem câmbio: confira os valores antes de decidir.');
-    if (num(p.perda_max) > 0 && perda >= num(p.perda_max)) return diz('Pausar', 'ruim', 'A perda máxima aceita foi atingida.');
-    if (!(alvo > 0)) return diz('Sem parâmetros', '', alvo == null ? 'Informe país e ticket no planejamento.' : 'O CPA-alvo não fica positivo: revise preço, custos ou contribuição desejada.');
-    const vezes = midia / alvo;
-    if (!pagas.length) {
-      const gastou = `Gastou ${vezes.toFixed(1).replace('.', ',')}× o CPA-alvo sem compra aprovada.`;
-      if (vezes >= x[2]) return diz('Pausar', 'ruim', `${gastou} Conciliar antes de investir mais.`);
-      if (vezes >= x[1]) return diz('Revisar', 'alerta', `${gastou} Alerta: diagnosticar o funil.`);
-      if (vezes >= x[0]) return diz('Revisar', 'alerta', `${gastou} Conferir funil e medição.`);
-      return diz('Continuar', 'bom', midia ? gastou : 'Nenhum gasto lançado ainda.');
-    }
-    if (cpa > equilibrio) {
-      const prazo = num(d.corte_dias);
-      return prazo > 0 && dias >= prazo
-        ? diz('Pausar', 'ruim', `CPA acima do equilíbrio depois dos ${prazo} dias de avaliação.`)
-        : diz('Revisar', 'alerta', 'CPA acima do equilíbrio: cada venda dá prejuízo.');
-    }
-    if (cpa > alvo) return diz('Revisar', 'alerta', 'CPA abaixo do equilíbrio, mas acima do alvo.');
-    if (itensPagos.some(v => v.taxas == null)) return diz('Revisar', 'alerta', 'Faltam taxas da Cakto em pedidos aprovados: o resultado ainda é provisório.');
-    if (contribuicao <= 0) return diz('Revisar', 'alerta', 'CPA no alvo, mas a contribuição ainda não está positiva.');
-    const faltam = indicadores.filter(i => i.ok !== true).length;
-    return faltam ? diz('Continuar', 'bom', `CPA no alvo. Para escalar faltam ${faltam} indicador(es).`) : diz('Candidata à escala', 'bom', 'Todos os indicadores atingidos: aumentar o investimento aos poucos e observar.');
-  };
-
   return {
     moeda, ticket, ticketObservado: !!pagas.length, equilibrio, alvo, roasEquilibrio: equilibrio > 0 ? (semTaxa || 0) / equilibrio : null, roasAlvo: alvo > 0 ? (semTaxa || 0) / alvo : null,
-    midia, vendas: pagas.length, cpa, roas: div(r.liquido, midia), contribuicao, perda, dias, foraDaMoeda,
-    cliques: r.cliques, cpc: div(midia, r.cliques), conversao: div(pagas.length, r.cliques), aprovacao: r.aprovacao, reembolso: r.reembolso, chargeback: r.chargeback,
-    funil, indicadores, diagnostico: diagnostico(),
+    midia: sc(midia), vendas: pagas.length, cpa: sc(cpa), roas: sc(div(r.liquido, midia)), contribuicao: sc(contribuicao), perda: sc(perda), dias, foraDaMoeda,
+    cliques: r.cliques, cpc: sc(div(midia, r.cliques)), conversao: div(pagas.length, r.cliques), aprovacao: r.aprovacao, reembolso: r.reembolso, chargeback: r.chargeback,
+    funil, indicadores,
   };
 }
 
 const CAMPOS = [
-  ['Teste', [['versao', 'Versão (preço, página, funil)', 'text'], ['hipotese', 'Hipótese', 'text'], ['idioma', 'Idioma', 'text'], ['responsavel', 'Responsável', 'text']]],
+  ['Oferta', [['versao', 'Versão (preço, página, funil)', 'text'], ['hipotese', 'Hipótese', 'text'], ['idioma', 'Idioma', 'text'], ['responsavel', 'Responsável', 'text']]],
   ['Economia por pedido', [['custos', 'Outros custos por pedido', 'number'], ['perdas', 'Provisão de reembolso e chargeback (%)', 'number'], ['contribuicao', 'Contribuição desejada por pedido', 'number'], ['cambio', 'Câmbio: R$ por US$ (oferta em dólar)', 'number']]],
-  ['Risco e corte', [['orcamento', 'Orçamento de mídia', 'number'], ['perda_max', 'Perda máxima aceita', 'number'], ['x1', 'Conferir funil em (× CPA-alvo)', 'number', 1], ['x2', 'Alerta em (×)', 'number', 2], ['x3', 'Pausar em (×)', 'number', 3]]],
+  ['Risco e corte', [['orcamento', 'Orçamento de mídia', 'number'], ['perda_max', 'Perda máxima aceita', 'number']]],
   ['Funil (preencha só para corrigir o que veio medido)', [['impressoes', 'Impressões', 'number'], ['visitas', 'Visitas na página', 'number'], ['checkouts', 'Checkouts iniciados', 'number']]],
   ['Referências do funil: abaixo disso é gargalo (%)', [['ref_ctr', 'Impressão → clique', 'number'], ['ref_visita', 'Clique → visita', 'number'], ['ref_checkout', 'Visita → checkout', 'number'], ['ref_venda', 'Checkout → venda', 'number']]],
   ['Metas de escala', [['meta_vendas', 'Compras aprovadas', 'number'], ['meta_dias', 'Dias com venda', 'number'], ['janela_recente', 'Janela recente (dias)', 'number']]],
 ];
 
 const SECOES = [
-  ['geral', 'Visão geral', 'O resumo da oferta: se está dando dinheiro, o que o painel recomenda, a evolução dia a dia e o que mudou.'],
-  ['criativos', 'Criativos', 'Cada anúncio separado, do que mais lucra ao que mais perde. É aqui que se decide qual manter, qual matar e que tipo de vídeo produzir mais.'],
+  ['geral', 'Visão geral', 'O resumo da oferta: se está dando dinheiro, a evolução dia a dia e o que mudou.'],
+  ['criativos', 'Criativos', 'Cada anúncio separado, do que mais lucra ao que mais perde. É aqui que se compara um anúncio com o outro.'],
   ['campanhas', 'Campanhas', 'A mesma conta organizada como no Gerenciador: campanha, depois conjunto, depois anúncio. Serve para achar qual público ou estrutura puxa o resultado.'],
   ['horarios', 'Horários', 'Quando as vendas aprovadas acontecem, por dia da semana e hora. Serve para saber quando subir orçamento e quando olhar o painel.'],
   ['publico', 'Público', 'Quem vê e quem compra: idade, gênero, onde o anúncio apareceu, país e aparelho. As compras aqui são as que a Meta atribuiu.'],
@@ -163,12 +136,12 @@ export function emTeste(tela, ctx) {
     const linhas = (meta.linhas || []).filter(noTeste);
     const nosso = tipo => daCasa.filter(e => e.tipo === tipo).reduce((t, e) => t + Number(e.total), 0);
     const medido = m => linhas.reduce((t, l) => t + (Number(l[m]) || 0), 0);
-    const a = avaliar(c, vendas, gastos, impostos, new Date(), { cartoes, impressoes: medido('impressoes'), visitas: nosso('visita') || medido('visitas'), checkouts: nosso('checkout') || medido('checkouts') });
+    const a = avaliar(c, vendas, gastos, impostos, new Date(), { cartoes, impressoes: medido('impressoes'), visitas: medido('visitas') || nosso('visita'), checkouts: nosso('checkout') || medido('checkouts') });
     const daOferta = filtrar(vendas, [], { moeda: a.moeda, oferta: c.id, desde: d.inicio_teste || '' }, cartoes).vendas;
     const pedidos = filtrar(vendas, [], { todasMoedas: true, oferta: c.id, desde: d.inicio_teste || '' }, cartoes).vendas;
     const cambio = num(d.teste?.cambio);
-    const fator = (fatorCambio(meta.moeda || a.moeda, a.moeda, d.teste) ?? 0) * (1 + (num(impostos.meta) || 0) / 100);
-    const regra = { alvo: a.alvo, equilibrio: a.equilibrio, mult: [1, 2, 3].map(i => num(d.teste?.['x' + i]) || i), fator, impostos, plano: d.teste || {} };
+    const fator = (fatorCambio(meta.moeda || a.moeda, a.moeda, d.teste) ?? NaN) * (1 + (num(impostos.meta) || 0) / 100);
+    const regra = { fator, impostos, plano: d.teste || {} };
     const estrutura = meta.estrutura || [];
     const anuncios = porNivel('anuncio', [...linhas, ...estrutura], daOferta, regra);
     const aMao = gastos.filter(g => g.oferta_id === c.id && g.tipo === 'anuncio' && g.moeda === a.moeda && noTeste(g)).map(g => ({ dia: g.dia, gasto: Number(g.valor), cliques: g.cliques }));
@@ -178,10 +151,9 @@ export function emTeste(tela, ctx) {
 
   const secoes = x => {
     const { c, d, p, a, linhas, daOferta, daCasa, regra, anuncios, dias } = x;
-    const din = n => (n == null ? '—' : `${a.moeda === 'BRL' ? 'R$' : 'US$'} ${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+    const din = n => (n == null || Number.isNaN(n) ? '—' : `${a.moeda === 'BRL' ? 'R$' : 'US$'} ${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
     const status = ok => (ok === true ? '<span class="selo bom">Atingido</span>' : ok === false ? '<span class="selo alerta">Pendente</span>' : '<span class="selo">Inconclusivo</span>');
     const valor = (i, v) => (v == null ? '—' : i.din ? din(v) : v);
-    const marca = ([t, cor]) => `<span class="selo ${cor}">${t}</span>`;
     const dm = y => y.slice(8) + '/' + y.slice(5, 7);
     const colunas = (titulo, campo, formato) => {
       const maior = Math.max(0, ...dias.map(y => y[campo] || 0));
@@ -191,7 +163,6 @@ export function emTeste(tela, ctx) {
 
     return {
       geral: () => `
-        <div class="diagnostico ${a.diagnostico.cor}" role="status"><b>${a.diagnostico.estado}</b><span>${esc(a.diagnostico.motivo)}</span></div>
         ${x.avisos.length ? `<ul class="avisos-oferta">${x.avisos.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
         ${quadros([['mídia, com imposto', din(a.midia)], ['vendas aprovadas', a.vendas], ['CPA real', din(a.cpa)], ['CPA-alvo', din(a.alvo)], ['CPA de equilíbrio', din(a.equilibrio)], ['contribuição após mídia', din(a.contribuicao)], ['perda acumulada', din(a.perda)], ['ROAS (líquido)', vezes(a.roas)], ['ROAS de equilíbrio', vezes(a.roasEquilibrio)], ['ROAS-alvo', vezes(a.roasAlvo)], [a.ticketObservado ? 'ticket médio observado' : 'ticket planejado', din(a.ticket)], ['custo por clique', din(a.cpc)]])}
         ${num(p.orcamento) > 0 ? `<p class="vazio">Orçamento usado: ${din(a.midia)} de ${din(num(p.orcamento))}</p><span class="barra" style="--p:${Math.min(1, a.midia / num(p.orcamento))}"><i></i></span>` : ''}
@@ -199,9 +170,9 @@ export function emTeste(tela, ctx) {
         <h3>Indicadores de escala</h3>
         ${tabela(['Indicador', 'Atual', 'Meta', 'Status'], a.indicadores.map(i => [esc(i.nome), valor(i, i.atual), valor(i, i.meta), status(i.ok)]), '')}`,
 
-      criativos: () => tabela(['Criativo', 'Selo', 'Gasto', 'Vendas', 'CPA', 'Lucro', 'ROAS', 'CTR', 'Gancho (3 s)', 'Assistem', 'CPC'],
-        anuncios.map(y => [esc(y.nome), marca(y.selo), din(y.gasto), y.vendas, din(y.cpa), din(y.lucro), vezes(y.roas), pct(y.ctr), pct(y.gancho), pct(y.retencao), din(y.cpc)]), SEM_MIDIA)
-        + '<p class="vazio"><b>Gancho</b>: de quem viu, quantos passaram de 3 segundos. <b>Assistem</b>: desses, quantos chegaram a 15 segundos ou ao fim. <b>Selo</b>: escalar com CPA no alvo; matar ao passar de 3× o CPA-alvo sem se pagar; o resto, observar.</p>',
+      criativos: () => tabela(['Criativo', 'Gasto', 'Vendas', 'CPA', 'Lucro', 'ROAS', 'CTR', 'Gancho (3 s)', 'Assistem', 'CPC'],
+        anuncios.map(y => [esc(y.nome), din(y.gasto), y.vendas, din(y.cpa), din(y.lucro), vezes(y.roas), pct(y.ctr), pct(y.gancho), pct(y.retencao), din(y.cpc)]), SEM_MIDIA)
+        + '<p class="vazio"><b>Gancho</b>: de quem viu, quantos passaram de 3 segundos. <b>Assistem</b>: desses, quantos chegaram a 15 segundos ou ao fim.</p>',
 
       campanhas: () => (linhas.length || x.estrutura.length ? '<div data-meta></div>' : `<p class="vazio">Nenhuma campanha vinculada ainda. Atualize da Meta e selecione as campanhas no Planejamento.</p>`),
 
@@ -251,7 +222,7 @@ export function emTeste(tela, ctx) {
       },
 
       pagamentos: () => x.pedidos.length ? [...new Set(x.pedidos.map(v => v.moeda || 'BRL'))].sort().map(moeda =>
-        `<h3>Pagamentos em ${esc(moeda)}</h3>` + tabela(['Forma', 'Pedidos', 'Aprovadas', 'Aprovação', 'Pendentes', 'Expiradas/canceladas', 'Recusadas', 'Abandonos', 'Devolvidas', 'Faturado'],
+        `<h3>Pagamentos em ${esc(moeda)}</h3>` + tabela(['Forma', 'Pedidos', 'Aprovadas', 'Aprovação', 'Pendentes', 'Expiradas/canceladas', 'Recusadas', 'Abandonos', 'Devolvidas', 'Valor bruto aprovado'],
           pagamentos(x.pedidos.filter(v => (v.moeda || 'BRL') === moeda)).map(y => [esc(y.forma), y.pedidos, y.aprovadas, pct(y.aprovacao), y.pendentes, y.expiradas, y.recusadas, y.abandonos, y.devolvidas, moedaTexto(y.valor, moeda)]), '')
       ).join('') + `<p class="vazio">Pedidos sem UTM podem ser associados pelos produtos cadastrados no planejamento. Os cálculos de CPA e resultado usam somente ${esc(a.moeda)}.</p>` : '<p class="vazio">Nenhum pedido recebido da Cakto ainda.</p>',
 
@@ -259,7 +230,7 @@ export function emTeste(tela, ctx) {
           <fieldset><legend>Preço e início</legend><div class="grade">
             ${opcoes('pais', 'País de venda', d.pais, [['', 'Escolher'], ...PAISES.map(y => [y, y])])}
             ${entrada('ticket', 'Ticket (R$ no Brasil, US$ fora)', 'number', d.ticket)}
-            ${entrada('inicio_teste', 'Início do teste', 'date', d.inicio_teste)}
+            ${entrada('inicio_teste', 'Início', 'date', d.inicio_teste)}
             ${entrada('corte_dias', 'Avaliar após N dias', 'number', d.corte_dias)}
           </div></fieldset>
           <fieldset><legend>CPA alvo</legend><div class="grade">
@@ -286,9 +257,7 @@ export function emTeste(tela, ctx) {
   const paraTabela = x => ({ id: x.c.id, titulo: x.d.nosso_nome || x.c.titulo, moeda: x.a.moeda, moedaConta: x.meta.moeda || 'BRL',
     fator: x.regra.fator, linhas: x.linhas, estrutura: x.estrutura, vendas: x.daOferta, objetos: x.meta.objetos || {}, plano: x.p, impostos });
 
-  // o que pede decisão vem primeiro
-  const ORDEM = ['Pausar', 'Revisar', 'Sem parâmetros', 'Continuar', 'Candidata à escala'];
-  const lista = cartoes.filter(c => c.lista === 'teste').map(dados).sort((x, y) => ORDEM.indexOf(x.a.diagnostico.estado) - ORDEM.indexOf(y.a.diagnostico.estado));
+  const lista = cartoes.filter(c => c.lista === 'teste').map(dados);
   const expandidos = new Set([...tela.querySelectorAll('[data-oferta][open]')].map(x => x.dataset.oferta));
 
   const corpo = x => {
@@ -301,7 +270,7 @@ export function emTeste(tela, ctx) {
         <button type="button" class="btn quieto" data-sincronizar>Atualizar da Meta</button>
         <button type="button" class="btn quieto" data-abrir>Abrir cartão</button></div>
       ${x.a.foraDaMoeda ? `<p class="selo alerta">${x.a.foraDaMoeda} gasto(s) em outra moeda fora da conta${x.a.moeda === 'USD' ? ': informe o câmbio no planejamento' : ''}</p>` : ''}
-      ${x.a.alvo > x.a.equilibrio && x.a.equilibrio > 0 ? '<p class="selo alerta">O CPA alvo está acima do equilíbrio estimado. Os selos de escala também exigem respeitar o equilíbrio.</p>' : ''}
+      ${x.a.alvo > x.a.equilibrio && x.a.equilibrio > 0 ? '<p class="selo alerta">O CPA alvo está acima do equilíbrio estimado.</p>' : ''}
       ${x.meta.erro ? `<p class="selo alerta">${esc(x.meta.erro)}</p>` : ''}
       ${(x.meta.avisos || []).map(a => `<p class="selo alerta">${esc(a)}</p>`).join('')}
       ${ctx.statusMeta?.erro ? `<p class="selo alerta">Falha na última coleta: ${esc(ctx.statusMeta.erro)}. Confira a data dos dados acima.</p>` : ''}
@@ -311,11 +280,10 @@ export function emTeste(tela, ctx) {
 
   const oferta = x => {
     const { c, d, a } = x;
-    const din = n => (n == null ? '—' : `${a.moeda === 'BRL' ? 'R$' : 'US$'} ${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
-    return `<details class="bloco vidro teste ${a.diagnostico.cor}" data-oferta="${esc(c.id)}" ${expandidos.has(c.id) ? 'open' : ''}>
+    const din = n => (n == null || Number.isNaN(n) ? '—' : `${a.moeda === 'BRL' ? 'R$' : 'US$'} ${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+    return `<details class="bloco vidro teste" data-oferta="${esc(c.id)}" ${expandidos.has(c.id) ? 'open' : ''}>
       <summary>
-        <span class="nome"><b>${esc(d.nosso_nome || c.titulo)}</b><small>${esc(d.pais || 'sem país')} · ${a.dias == null ? 'sem data de início' : `${a.dias} dia(s) em teste`}</small></span>
-        <span class="selo ${a.diagnostico.cor}">${a.diagnostico.estado}</span>
+        <span class="nome"><b>${esc(d.nosso_nome || c.titulo)}</b><small>${esc(d.pais || 'sem país')} · ${a.dias == null ? 'sem data de início' : `${a.dias} dia(s) no ar`}</small></span>
         ${[['gasto', din(a.midia)], ['vendas', a.vendas], ['CPA / alvo', `${din(a.cpa)} <small>/ ${din(a.alvo)}</small>`], ['contribuição', din(a.contribuicao)]].map(([n, v]) => `<span class="numero-card"><b>${v}</b><small>${n}</small></span>`).join('')}
       </summary>
       <div class="corpo-oferta">${corpo(x)}</div>
@@ -328,9 +296,9 @@ export function emTeste(tela, ctx) {
   };
 
   tela.innerHTML = `
-    <div class="topo"><h1>Ofertas em teste</h1><nav class="pilulas" aria-label="Visão"><button type="button" data-visao="" aria-pressed="${!visaoMeta}">Ofertas</button><button type="button" data-visao="meta" aria-pressed="${visaoMeta}">Meta</button></nav><span class="selo">O painel só recomenda: nada é movido nem pausado</span><button type="button" class="btn quieto" data-exemplos>${ctx.exemplo ? 'Voltar às ofertas reais' : 'Ver exemplos'}</button></div>
+    <div class="topo"><h1>Ofertas Ativas</h1><nav class="pilulas" aria-label="Visão"><button type="button" data-visao="" aria-pressed="${!visaoMeta}">Ofertas</button><button type="button" data-visao="meta" aria-pressed="${visaoMeta}">Meta</button></nav><button type="button" class="btn quieto" data-exemplos>${ctx.exemplo ? 'Voltar às ofertas reais' : 'Ver exemplos'}</button></div>
     ${ctx.exemplo ? '<div class="diagnostico alerta" role="status"><b>Exemplos com dados inventados</b><span>Uma oferta ruim, uma média e uma boa, só para entender a aba. Nada aqui é salvo.</span></div>' : ''}
-    ${visaoMeta ? '<section class="bloco vidro teste" data-meta-geral></section>' : lista.map(oferta).join('') || '<p class="vazio">Nenhuma oferta na coluna Em teste. Arraste uma em Produção.</p>'}`;
+    ${visaoMeta ? '<section class="bloco vidro teste" data-meta-geral></section>' : lista.map(oferta).join('') || '<p class="vazio">Nenhuma oferta na coluna Ativas. Arraste uma em Produção.</p>'}`;
   tela.querySelectorAll('[data-visao]').forEach(b => (b.onclick = () => { visaoMeta = !!b.dataset.visao; emTeste(tela, ctx); }));
   const geral = tela.querySelector('[data-meta-geral]');
   if (geral) tabelaMeta(geral, { chave: ctx.exemplo ? 'geral-exemplo' : 'geral', ofertas: lista.map(paraTabela), atualizar: sincronizar });

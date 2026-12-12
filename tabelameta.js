@@ -1,7 +1,7 @@
 // Tabela de mídia no formato da Utmify: Contas, Campanhas, Conjuntos e Anúncios, com as mesmas colunas.
 // oferta = { id, titulo, moeda (da venda), moedaConta, fator (gasto -> moeda da venda, com imposto), linhas, vendas, objetos }
-import { porNivel, doUtm, diaDe } from './rastreamento.js?v=20261211c';
-import { diaLocal, moedaTexto } from './metricas.js?v=20261211c';
+import { porNivel, doUtm, diaDe, semUtm } from './rastreamento.js?v=20261211d';
+import { aquisicoes, diaLocal, moedaTexto } from './metricas.js?v=20261211d';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const razao = (a, b) => (b > 0 ? a / b : null);
@@ -115,9 +115,9 @@ export function tabelaMeta(el, { chave, ofertas, atualizar }) {
     }).join('');
 
     const pagas = visiveis.flatMap(o => o.vendas).filter(v => v.status === 'paid');
-    const sem = pagas.filter(v => !v.utm_content).length;
+    const sem = semUtm(pagas), total_ = aquisicoes(pagas).length;
     el.querySelector('[data-rastreio]').innerHTML = !pagas.length ? '<span class="selo">Sem vendas no período</span>'
-      : sem ? `<span class="selo alerta">${sem} de ${pagas.length} venda(s) sem rastreio</span>` : '<span class="selo bom">Todas as vendas trackeadas</span>';
+      : sem ? `<span class="selo alerta">${sem} de ${total_} venda(s) sem rastreio</span>` : '<span class="selo bom">Todas as vendas trackeadas</span>';
 
     const din = (n, moeda = e.moeda) => (n == null || n === '' ? 'N/A' : moedaTexto(Number(n), moeda));
     const inteiro = n => Math.round(n || 0).toLocaleString('pt-BR');

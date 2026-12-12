@@ -33,6 +33,6 @@ export const converterGastos = (gastos, moeda, p = {}) => gastos.map(g => {
   const fator = fatorCambio(g.moeda, moeda, p);
   return fator == null ? g : { ...g, moeda, valor: Number(g.valor) * fator };
 });
-export const moedaTexto = (n, moeda = 'BRL') => n == null ? '—' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: moeda }).format(n);
+export const moedaTexto = (n, moeda = 'BRL') => n == null || Number.isNaN(n) ? '—' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: moeda }).format(n);
 export const normalizarProduto = s => String(s || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
 export const lista = s => (Array.isArray(s) ? s : String(s || '').split(/[\n,;]/)).map(x => String(x).trim()).filter(Boolean);
