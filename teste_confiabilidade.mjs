@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {lerTudo} from './paginacao.js';
 import {estadoMeta,montar,intervalo} from './tabelameta.js';
 import {semUtm,porNivel,pixel,lerPlanilha,pagamentos} from './rastreamento.js';
-import {movsDeVendas,saldo} from './orcamento.js';
-import {diaLocal,aquisicoes,fatorCambio} from './metricas.js?v=20261212a';
+import {movsDeVendas,movsDeGastos,saldo} from './orcamento.js';
+import {diaLocal,aquisicoes,fatorCambio} from './metricas.js?v=20261212b';
 import {linkUTM,daOferta,resumo} from './tracker.js';
 import {avaliar,emTeste} from './emteste.js';
 const marcados=()=>({conta:new Set(),campanha:new Set(),conjunto:new Set(),anuncio:new Set()});
@@ -121,5 +121,12 @@ test('cotação do dia converte venda, gasto e orçamento',()=>{
  assert.equal(converterGastos([{moeda:'BRL',valor:60,dia:'2026-12-11'}],'USD')[0].valor,10);
  definirCotacoes([]);assert.equal(fatorCambio('USD','BRL'),null);
 });
-import {definirCotacoes,cotacao,converterVendas,converterGastos} from './metricas.js?v=20261212a';
+import {definirCotacoes,cotacao,converterVendas,converterGastos} from './metricas.js?v=20261212b';
 import {emReais} from './orcamento.js';
+
+test('gasto de oferta sai do orçamento sozinho, somado por dia, sem contar o que veio antes',()=>{
+ const g=(dia,valor,tipo='anuncio')=>({dia,valor,tipo,moeda:'USD',oferta_id:'o'});
+ const movs=movsDeGastos([g('2026-12-11',10),g('2026-12-11',9.02),g('2026-12-12',5,'despesa'),g('2026-12-09',7),g('2026-12-12',0)],[{id:'o',titulo:'Bella'}],10);
+ assert.deepEqual(movs.map(m=>[m.dados.descricao,m.dados.valor,m.dados.data]),[['Anúncios · Bella',20.92,'2026-12-11'],['Despesa · Bella',5,'2026-12-12']]);
+ assert.equal(saldo(movs.map(m=>m.dados),'USD'),-25.92);
+});

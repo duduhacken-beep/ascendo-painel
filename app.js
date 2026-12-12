@@ -1,14 +1,14 @@
-import { carregarCotacoes, cotacao } from './metricas.js?v=20261212a';
-import { db, URL_WEBHOOK } from './dados.js?v=20261212a';
-import { analise as telaAnalise } from './analise.js?v=20261212a';
-import { cpaDaOferta } from './tracker.js?v=20261212a';
-import { tarefas as telaTarefas } from './tarefas.js?v=20261212a';
-import { orcamento as telaOrcamento } from './orcamento.js?v=20261212a';
-import { emTeste } from './emteste.js?v=20261212a';
-import { exemplos } from './exemplos.js?v=20261212a';
-import { gastosComMeta } from './rastreamento.js?v=20261212a';
-import { abertura, prepararLogin } from './entrada.js?v=20261212a';
-import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=20261212a';
+import { carregarCotacoes, cotacao } from './metricas.js?v=20261212b';
+import { db, URL_WEBHOOK } from './dados.js?v=20261212b';
+import { analise as telaAnalise } from './analise.js?v=20261212b';
+import { cpaDaOferta } from './tracker.js?v=20261212b';
+import { tarefas as telaTarefas } from './tarefas.js?v=20261212b';
+import { orcamento as telaOrcamento } from './orcamento.js?v=20261212b';
+import { emTeste } from './emteste.js?v=20261212b';
+import { exemplos } from './exemplos.js?v=20261212b';
+import { gastosComMeta } from './rastreamento.js?v=20261212b';
+import { abertura, prepararLogin } from './entrada.js?v=20261212b';
+import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=20261212b';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -481,7 +481,7 @@ const tarefas = tela => telaTarefas(tela, {
   salvou: linha => { lista_tarefas = [...lista_tarefas.filter(x => x.id !== linha.id), ...(linha.dados.apagada ? [] : [linha])]; render(); },
 });
 const orcamento = tela => telaOrcamento(tela, {
-  fixas: lista_despesas, movs: lista_movs, vendas, db, avisar, falhou,
+  fixas: lista_despesas, movs: lista_movs, vendas, gastos: gastosTodos, cartoes, impostos, db, avisar, falhou,
   salvou: linha => {
     const trocar = lista => [...lista.filter(x => x.id !== linha.id), ...(linha.dados.apagada ? [] : [linha])];
     if (linha.id.startsWith('mov:')) lista_movs = trocar(lista_movs); else lista_despesas = trocar(lista_despesas);

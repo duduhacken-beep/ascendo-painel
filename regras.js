@@ -1,5 +1,5 @@
 // Regras puras do painel (testadas em teste.mjs)
-import { diaLocal } from './metricas.js?v=20261212a';
+import { diaLocal } from './metricas.js?v=20261212b';
 
 // Cakto, venda no cartão: [percentual, taxa fixa, moeda]. Fonte: nota "Gateway — Cakto x Perfect Pay" (30/11/2026).
 const PADRAO = [4.99, 0.70, 'US$'];
