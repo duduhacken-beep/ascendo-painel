@@ -1,5 +1,5 @@
 // Aba Tarefas: quadro simples de afazeres da dupla, separado da esteira de ofertas.
-import { esc } from './regras.js?v=20261211e';
+import { esc } from './regras.js?v=20261211f';
 
 const COLUNAS = [['fazer', 'A fazer'], ['fazendo', 'Fazendo'], ['feito', 'Feito']];
 const QUEM = ['', 'Eduardo', 'Kaio'];

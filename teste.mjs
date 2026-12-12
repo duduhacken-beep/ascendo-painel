@@ -1,3 +1,4 @@
+import { definirCotacoes } from './metricas.js?v=20261211f';
 // node teste.mjs
 import assert from 'node:assert/strict';
 import { alertas, cpaMaximo, criterios, enderecoLoja, esc, formaFunil, listaFotos, paragrafos, urlSegura } from './regras.js';
@@ -76,7 +77,8 @@ assert.equal(semParam.equilibrio, 25.92);
 assert.equal(semParam.alvo, 25.92);
 assert.equal(t({ teste: { cpa_alvo: '10.50', contribuicao: '6' } }, [], 0).alvo, 10.5);
 assert.equal(t({ teste: { cpa_alvo: '', contribuicao: '6' } }, [], 0).alvo, 25.92 - 6);
-const dolar = avaliar({ ...card, dados: { pais: 'EUA', ticket: 9.9, teste: { cambio: '5' } } }, [], [{ dia: '2026-11-30', tipo: 'anuncio', valor: 50, moeda: 'BRL', oferta_id: card.id }], {}, hoje);
+definirCotacoes([['2026-11-30', 5]]);
+const dolar = avaliar({ ...card, dados: { pais: 'EUA', ticket: 9.9, teste: {} } }, [], [{ dia: '2026-11-30', tipo: 'anuncio', valor: 50, moeda: 'BRL', oferta_id: card.id }], {}, hoje);
 assert.equal(dolar.midia, 10);
 const fun = t({ teste: { impressoes: '10000', visitas: '100', checkouts: '10', ref_ctr: '1', ref_checkout: '20' } }, [], 10).funil;
 assert.equal(fun.passos[0].taxa, null); // sem cliques lançados

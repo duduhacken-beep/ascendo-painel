@@ -1,7 +1,7 @@
 // Contas do tracker (puras, testadas em teste.mjs). Uma moeda por vez: BRL e USD não se somam.
-import { cpaMaximo } from './regras.js?v=20261211e';
-import { diaDe, soma, div, aquisicoes, converterGastos, normalizarProduto, lista } from './metricas.js?v=20261211e';
-export { diaDe, aquisicoes, converterGastos } from './metricas.js?v=20261211e';
+import { cpaMaximo } from './regras.js?v=20261211f';
+import { diaDe, soma, div, aquisicoes, converterGastos, converterVendas, normalizarProduto, lista } from './metricas.js?v=20261211f';
+export { diaDe, aquisicoes, converterGastos } from './metricas.js?v=20261211f';
 
 export const codigo = c => String(c.id).slice(0, 8);
 const correspondeProduto = (v, c) => (v.produto_id && lista(c.dados?.teste?.produtos_cakto_ids).includes(String(v.produto_id)))
@@ -58,7 +58,7 @@ export function agrupar(vendas, campo) {
 export function cpaDaOferta(c, vendas, gastos, impostos = {}, cartoes = [c]) {
   const max = c.dados?.pais ? cpaMaximo(c.dados.ticket, c.dados.pais) : null;
   const moeda = max?.moeda === 'R$' || !max ? 'BRL' : 'USD';
-  const f = filtrar(vendas, converterGastos(gastos, moeda, c.dados?.teste), { moeda, oferta: c.id, desde: c.dados?.inicio_teste || '' }, cartoes);
+  const f = filtrar(converterVendas(vendas, moeda), converterGastos(gastos, moeda), { moeda, oferta: c.id, desde: c.dados?.inicio_teste || '' }, cartoes);
   const r = resumo(f.vendas, f.gastos, impostos, c.dados?.teste);
   return { max, moeda, real: r.cpa, gasto: r.anuncios + r.impostoMeta, vendas: r.vendas, roas: r.roas, acima: !!max && r.cpa != null && r.cpa > max.valor, semVenda: r.vendas === 0 };
 }

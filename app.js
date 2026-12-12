@@ -1,13 +1,14 @@
-import { db, URL_WEBHOOK } from './dados.js?v=20261211e';
-import { analise as telaAnalise } from './analise.js?v=20261211e';
-import { cpaDaOferta } from './tracker.js?v=20261211e';
-import { tarefas as telaTarefas } from './tarefas.js?v=20261211e';
-import { orcamento as telaOrcamento } from './orcamento.js?v=20261211e';
-import { emTeste } from './emteste.js?v=20261211e';
-import { exemplos } from './exemplos.js?v=20261211e';
-import { gastosComMeta } from './rastreamento.js?v=20261211e';
-import { abertura, prepararLogin } from './entrada.js?v=20261211e';
-import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=20261211e';
+import { carregarCotacoes } from './metricas.js?v=20261211f';
+import { db, URL_WEBHOOK } from './dados.js?v=20261211f';
+import { analise as telaAnalise } from './analise.js?v=20261211f';
+import { cpaDaOferta } from './tracker.js?v=20261211f';
+import { tarefas as telaTarefas } from './tarefas.js?v=20261211f';
+import { orcamento as telaOrcamento } from './orcamento.js?v=20261211f';
+import { emTeste } from './emteste.js?v=20261211f';
+import { exemplos } from './exemplos.js?v=20261211f';
+import { gastosComMeta } from './rastreamento.js?v=20261211f';
+import { abertura, prepararLogin } from './entrada.js?v=20261211f';
+import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=20261211f';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -42,6 +43,7 @@ const falhou = e => { console.error(e); avisar('Não salvou: ' + (e.message || '
 
 async function carregar() {
   let config;
+  await carregarCotacoes();
   [cartoes, contas, vendas, gastos, config, eventos] = await Promise.all([db.listar('cartoes'), db.listar('contas'), db.ultimasVendas(), db.listar('gastos'), db.listar('config'), db.eventos()]);
   metas = Object.fromEntries(config.filter(c => c.id.startsWith('meta:')).map(c => [c.id.slice(5), c.dados]));
   catalogoMeta = config.find(c => c.id === 'meta_catalogo')?.dados?.campanhas || [];

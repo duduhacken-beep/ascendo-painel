@@ -1,7 +1,7 @@
 // Tela de Análise. Recebe o contexto do app para não depender de variáveis globais.
-import { esc, formaFunil } from './regras.js?v=20261211e';
-import { agrupar, codigo, cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js?v=20261211e';
-import { converterGastos, diaLocal, moedaTexto, soma } from './metricas.js?v=20261211e';
+import { esc, formaFunil } from './regras.js?v=20261211f';
+import { agrupar, codigo, cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js?v=20261211f';
+import { converterGastos, converterVendas, diaLocal, moedaTexto, soma } from './metricas.js?v=20261211f';
 
 const filtro = { periodo: '7', moeda: 'BRL', produto: '', fonte: '', oferta: '' };
 const hojeMenos = n => diaLocal(new Date(Date.now() - n * 864e5));
@@ -13,8 +13,7 @@ export function analise(tela, ctx) {
   const vezes = n => (n == null ? '—' : n.toFixed(2).replace('.', ',') + 'x');
   const desde = filtro.periodo === 'tudo' ? '' : hojeMenos(Number(filtro.periodo) - 1);
   const ofertaSelecionada = cartoes.find(c => c.id === filtro.oferta);
-  const gastosConvertidos = ofertaSelecionada ? converterGastos(gastos, filtro.moeda, ofertaSelecionada.dados?.teste) : gastos;
-  const f = filtrar(vendas, gastosConvertidos, { ...filtro, desde }, cartoes);
+  const f = filtrar(converterVendas(vendas, filtro.moeda), converterGastos(gastos, filtro.moeda), { ...filtro, desde }, cartoes);
   const r = resumo(f.vendas, f.gastos, impostos, ofertaSelecionada?.dados?.teste);
   if (!ofertaSelecionada) {
     const adicionais = cartoes.map(c => { const x = filtrar(f.vendas, [], { moeda: filtro.moeda, oferta: c.id }, cartoes); return resumo(x.vendas, [], {}, c.dados?.teste); });
@@ -58,7 +57,7 @@ export function analise(tela, ctx) {
     <div class="topo"><h1>Análise</h1><span class="selo ${ctx.statusMeta?.erro ? 'alerta' : ''}">${esc(ctx.statusMeta?.erro || (ctx.statusMeta?.atualizado ? 'Meta consultada em ' + new Date(ctx.statusMeta.atualizado).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'Meta: aguardando primeira atualização'))}</span></div>
     <div class="filtros">
       <div class="pilulas" role="group" aria-label="Período">${[['1', 'Hoje'], ['7', '7 dias'], ['30', '30 dias'], ['tudo', 'Tudo']].map(([v, n]) => `<button type="button" data-periodo="${v}" aria-pressed="${filtro.periodo === v}">${n}</button>`).join('')}</div>
-      ${sel('moeda', 'Moeda', [...new Set(['BRL', 'USD', ...vendas.map(v => v.moeda), ...gastos.map(g => g.moeda)])].filter(Boolean).map(m => [m, m]))}
+      ${sel('moeda', 'Moeda', [['BRL', 'Tudo em R$'], ['USD', 'Tudo em US$']])}
       ${sel('oferta', 'Oferta', [['', 'Todas as ofertas'], ...cartoes.map(c => [c.id, c.titulo])])}
       ${sel('produto', 'Produto', [['', 'Todos os produtos'], ...unicos('produto')])}
       ${sel('fonte', 'Fonte de tráfego', [['', 'Todas as fontes'], ...unicos('utm_source')])}

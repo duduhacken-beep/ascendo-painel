@@ -4,7 +4,7 @@ import {lerTudo} from './paginacao.js';
 import {estadoMeta,montar,intervalo} from './tabelameta.js';
 import {semUtm,porNivel,pixel,lerPlanilha,pagamentos} from './rastreamento.js';
 import {movsDeVendas,saldo} from './orcamento.js';
-import {diaLocal,aquisicoes,fatorCambio} from './metricas.js';
+import {diaLocal,aquisicoes,fatorCambio} from './metricas.js?v=20261211f';
 import {linkUTM,daOferta,resumo} from './tracker.js';
 import {avaliar,emTeste} from './emteste.js';
 const marcados=()=>({conta:new Set(),campanha:new Set(),conjunto:new Set(),anuncio:new Set()});
@@ -112,3 +112,14 @@ test('order bump não vira pedido e venda da Cakto entra no orçamento',()=>{
  assert.equal(saldo(dev.map(m=>m.dados),'USD'),-0.5);assert.equal(dev[1].dados.data,'2026-12-20');
  assert.equal(movsDeVendas([v('t','main',90,{pago_em:'2026-11-30T18:00:00Z'}),v('x','main',9,{status:'expired'})]).length,0);
 });
+
+test('cotação do dia converte venda, gasto e orçamento',()=>{
+ definirCotacoes([['2026-12-11',6],['2026-12-10',5]]);
+ assert.equal(cotacao('2026-12-10'),5);assert.equal(cotacao('2026-12-13'),6);assert.equal(cotacao(),6);
+ assert.equal(emReais({moeda:'USD',valor:10,data:'2026-12-10'}).valor,50);
+ assert.equal(converterVendas([{moeda:'USD',valor:10,taxas:1,status:'paid',pago_em:'2026-12-11T15:00:00Z'}],'BRL')[0].taxas,6);
+ assert.equal(converterGastos([{moeda:'BRL',valor:60,dia:'2026-12-11'}],'USD')[0].valor,10);
+ definirCotacoes([]);assert.equal(fatorCambio('USD','BRL'),null);
+});
+import {definirCotacoes,cotacao,converterVendas,converterGastos} from './metricas.js?v=20261211f';
+import {emReais} from './orcamento.js';

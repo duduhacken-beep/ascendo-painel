@@ -21,17 +21,43 @@ export function aquisicoes(vendas) {
     ids.add(id); return true;
   });
 }
-export function fatorCambio(de, para, p = {}) {
+// R$ por US$ de cada dia, puxado sozinho. Dia sem cotação (fim de semana) usa a anterior; sem dia, a mais recente.
+let cotacoes = [];
+export const definirCotacoes = l => { cotacoes = [...l].sort((a, b) => a[0].localeCompare(b[0])); };
+export function cotacao(dia) {
+  let r = cotacoes[0]?.[1] ?? null;
+  for (const [d, v] of cotacoes) { if (dia && d > dia) break; r = v; }
+  return r;
+}
+export async function carregarCotacoes(buscar = fetch, guarda = globalThis.localStorage) {
+  let salvo;
+  try { salvo = JSON.parse(guarda.getItem('asc_cotacoes')); } catch {}
+  if (salvo?.lista) definirCotacoes(salvo.lista);
+  if (salvo && Date.now() - salvo.em < 36e5) return;
+  try {
+    const r = await buscar('https://economia.awesomeapi.com.br/json/daily/USD-BRL/360', { signal: AbortSignal.timeout(6000) });
+    const lista = (await r.json()).map(x => [diaLocal(x.timestamp * 1000), Number(x.bid)]).filter(([d, v]) => d && v > 0);
+    if (!lista.length) return;
+    definirCotacoes(lista);
+    guarda.setItem('asc_cotacoes', JSON.stringify({ em: Date.now(), lista }));
+  } catch {} // sem rede fica a última guardada
+}
+export function fatorCambio(de, para, dia) {
   if (de === para) return 1;
-  const cambio = Number(p.cambio);
-  if (!(cambio > 0)) return null;
-  if (de === 'BRL' && para === 'USD') return 1 / cambio;
-  if (de === 'USD' && para === 'BRL') return cambio;
+  const c = cotacao(dia);
+  if (!(c > 0)) return null;
+  if (de === 'BRL' && para === 'USD') return 1 / c;
+  if (de === 'USD' && para === 'BRL') return c;
   return null;
 }
-export const converterGastos = (gastos, moeda, p = {}) => gastos.map(g => {
-  const fator = fatorCambio(g.moeda, moeda, p);
+export const converterGastos = (gastos, moeda) => gastos.map(g => {
+  const fator = fatorCambio(g.moeda || 'BRL', moeda, g.dia);
   return fator == null ? g : { ...g, moeda, valor: Number(g.valor) * fator };
+});
+export const converterVendas = (vendas, moeda) => vendas.map(v => {
+  const fator = fatorCambio(v.moeda || 'BRL', moeda, diaDe(v));
+  const x = n => (n == null ? n : Number(n) * fator);
+  return fator == null || fator === 1 ? v : { ...v, moeda, valor: x(v.valor), taxas: x(v.taxas), taxas_retidas: x(v.taxas_retidas) };
 });
 export const moedaTexto = (n, moeda = 'BRL') => n == null || Number.isNaN(n) ? '—' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: moeda }).format(n);
 export const normalizarProduto = s => String(s || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');

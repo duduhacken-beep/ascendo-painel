@@ -1,6 +1,6 @@
-// Aba Orçamento: caixa da operação. Vendas e reembolsos da Cakto entram sozinhos; o resto é lançado à mão. Não converte câmbio.
-import { esc } from './regras.js?v=20261211e';
-import { diaLocal, dataVenda } from './metricas.js?v=20261211e';
+// Aba Orçamento: caixa da operação. Vendas e reembolsos da Cakto entram sozinhos; o resto é lançado à mão. Um caixa só, em R$: dólar entra pela cotação do dia.
+import { esc } from './regras.js?v=20261211f';
+import { diaLocal, dataVenda, cotacao, fatorCambio } from './metricas.js?v=20261211f';
 
 const CICLOS = [['mensal', 'Mensal'], ['anual', 'Anual']];
 const QUEM = [['ambos', 'Os dois'], ['Eduardo', 'Eduardo'], ['Kaio', 'Kaio']];
@@ -83,29 +83,35 @@ function sankey({ entradas, saidas, totalEntradas, totalSaidas }, moeda) {
 }
 
 // o que está escolhido na tela sobrevive ao redesenho
-const ver = { moeda: 'BRL', mes: '', todos: false, categoria: '' };
+const ver = { mes: '', todos: false, categoria: '' };
+
+// valor em R$ pela cotação do dia do lançamento (gasto fixo: a de hoje)
+export function emReais(d) {
+  const fator = fatorCambio(d.moeda || 'BRL', 'BRL', d.data);
+  return { ...d, moeda: 'BRL', valor: fator == null ? 0 : centavos(Number(d.valor) * fator) };
+}
 
 // ponytail: cada despesa fixa ("despesa:...") e movimentação ("mov:...") é uma linha de `config`;
 // apagar só marca `apagada`.
 export function orcamento(tela, ctx) {
   const { fixas, vendas = [], db, salvou, falhou, avisar } = ctx;
   const movs = [...ctx.movs, ...movsDeVendas(vendas)];
-  const { moeda } = ver, mes = ver.mes || hoje().slice(0, 7);
-  const dados = movs.map(x => x.dados);
+  const moeda = 'BRL', mes = ver.mes || hoje().slice(0, 7);
+  const dados = movs.map(x => emReais(x.dados));
   const f = fluxo(dados, moeda, mes);
-  const fixo = totalMensal(fixas.map(x => x.dados), moeda), sobra = centavos(f.totalEntradas - fixo), caixa = saldo(dados, moeda);
+  const fixo = totalMensal(fixas.map(x => emReais(x.dados)), moeda), sobra = centavos(f.totalEntradas - fixo), caixa = saldo(dados, moeda);
   const meses = [...new Set([hoje().slice(0, 7), mes, ...dados.map(m => m.data?.slice(0, 7)).filter(Boolean)])].sort().reverse();
   const categorias = [...new Set(dados.map(m => m.categoria))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  const extrato = movs.filter(({ dados: m }) => m.moeda === moeda && (ver.todos || m.data?.startsWith(mes)) && (!ver.categoria || m.categoria === ver.categoria))
+  const extrato = movs.filter(({ dados: m }) => (ver.todos || m.data?.startsWith(mes)) && (!ver.categoria || m.categoria === ver.categoria))
     .sort((a, b) => b.dados.data.localeCompare(a.dados.data));
-  const ordem = fixas.filter(x => x.dados.moeda === moeda).sort((a, b) => !!a.dados.inativa - !!b.dados.inativa || a.dados.nome.localeCompare(b.dados.nome, 'pt-BR'));
+  const ordem = [...fixas].sort((a, b) => !!a.dados.inativa - !!b.dados.inativa || a.dados.nome.localeCompare(b.dados.nome, 'pt-BR'));
 
   const cartao = (titulo, valor, nota, i, cor = '') => `<article class="bloco vidro" style="--i:${i}"><h3>${titulo}</h3><span class="numero ${cor}">${din(valor, moeda)}</span><p class="vazio">${nota}</p></article>`;
   const itens = (lista, v) => lista.map(([id, n]) => `<option value="${esc(id)}" ${id === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
 
   tela.innerHTML = `
     <div class="topo"><h1>Orçamento</h1>
-      <div class="pilulas" role="group" aria-label="Moeda">${MOEDAS.map(([m, s]) => `<button type="button" data-moeda="${m}" aria-pressed="${m === moeda}">${s}</button>`).join('')}</div>
+      <span class="selo ${cotacao() ? '' : 'alerta'}">${cotacao() ? `US$ 1 = ${din(cotacao(), 'BRL')} hoje` : 'Sem cotação do dólar: valores em US$ fora da soma'}</span>
       <div class="filtros"><select data-mes aria-label="Mês">${itens(meses.map(m => [m, nomeMes(m)]), mes)}</select></div>
       <button type="button" class="btn primario" data-nova-mov>Lançar movimentação</button></div>
     <div class="numeros">
@@ -118,8 +124,8 @@ export function orcamento(tela, ctx) {
     <div class="topo"><h2>Gastos fixos</h2><button type="button" class="btn" data-nova-despesa>Novo gasto fixo</button></div>
     <div class="tabela vidro"><table><thead><tr><th>Nome</th><th>Valor</th><th>Cobrança</th><th>Vence dia</th><th>Quem paga</th><th>Observação</th></tr></thead><tbody>
       ${ordem.map(({ id, dados: d }) => `<tr data-despesa="${esc(id)}" tabindex="0">
-        <td>${esc(d.nome)} ${d.inativa ? '<span class="selo">Inativa</span>' : ''}</td><td>${din(d.valor, d.moeda)}</td><td>${rotulo(CICLOS, d.ciclo)}</td>
-        <td>${esc(d.dia || '—')}</td><td>${rotulo(QUEM, d.quem)}</td><td>${esc(d.obs || '—')}</td></tr>`).join('') || '<tr><td colspan="6">Nenhum gasto fixo nesta moeda.</td></tr>'}
+        <td>${esc(d.nome)} ${d.inativa ? '<span class="selo">Inativa</span>' : ''}</td><td>${din(d.valor, d.moeda)}${d.moeda === 'USD' ? ` <small>= ${din(emReais(d).valor, 'BRL')}</small>` : ''}</td><td>${rotulo(CICLOS, d.ciclo)}</td>
+        <td>${esc(d.dia || '—')}</td><td>${rotulo(QUEM, d.quem)}</td><td>${esc(d.obs || '—')}</td></tr>`).join('') || '<tr><td colspan="6">Nenhum gasto fixo.</td></tr>'}
     </tbody></table></div>
     <div class="topo"><h2>Extrato</h2><div class="filtros">
       <select data-todos aria-label="Período do extrato">${itens([['', 'Mês escolhido'], ['1', 'Todos os meses']], ver.todos ? '1' : '')}</select>
@@ -127,7 +133,7 @@ export function orcamento(tela, ctx) {
     <div class="tabela vidro"><table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Quem</th><th>Valor</th></tr></thead><tbody>
       ${extrato.map(({ id, dados: m }) => `<tr data-mov="${esc(id)}" tabindex="0">
         <td>${dataBR(m.data)}</td><td>${esc(m.descricao)}${m.auto ? ' <span class="selo">Cakto</span>' : ''}</td><td>${esc(m.categoria)}</td><td>${rotulo(QUEM, m.quem)}</td>
-        <td class="${m.tipo === 'entrada' ? 'pos' : 'neg'}">${m.tipo === 'entrada' ? '+' : '−'} ${din(m.valor, m.moeda)}</td></tr>`).join('') || '<tr><td colspan="5">Nenhuma movimentação. Comece em "Lançar movimentação".</td></tr>'}
+        <td class="${m.tipo === 'entrada' ? 'pos' : 'neg'}">${m.tipo === 'entrada' ? '+' : '−'} ${din(emReais(m).valor, 'BRL')}${m.moeda === 'USD' ? ` <small>(${din(m.valor, 'USD')})</small>` : ''}</td></tr>`).join('') || '<tr><td colspan="5">Nenhuma movimentação. Comece em "Lançar movimentação".</td></tr>'}
     </tbody></table></div>`;
 
   const opcoes = (nome, titulo, v, lista) => `<label>${titulo}<select name="${nome}">${itens(lista, v)}</select></label>`;
@@ -190,7 +196,7 @@ export function orcamento(tela, ctx) {
   // o ajuste vira uma linha no extrato com a diferença: o saldo tem uma fonte só
   const ajustar = () => modal({
     titulo: 'Ajustar saldo', salvarComo: 'mov:',
-    campos: campo('alvo', `Saldo real hoje em ${rotulo(MOEDAS, moeda)}`, caixa, 'type="number" step="0.01" required'),
+    campos: campo('alvo', 'Saldo real hoje em R$, somando tudo', caixa, 'type="number" step="0.01" required'),
     aoMontar: (form, salvar) => {
       form.onsubmit = async ev => {
         ev.preventDefault();
@@ -202,7 +208,6 @@ export function orcamento(tela, ctx) {
   });
 
   const redesenhar = () => orcamento(tela, ctx);
-  tela.querySelectorAll('[data-moeda]').forEach(b => (b.onclick = () => { ver.moeda = b.dataset.moeda; redesenhar(); }));
   tela.querySelector('[data-mes]').onchange = e => { ver.mes = e.target.value; redesenhar(); };
   tela.querySelector('[data-todos]').onchange = e => { ver.todos = !!e.target.value; redesenhar(); };
   tela.querySelector('[data-categoria]').onchange = e => { ver.categoria = e.target.value; redesenhar(); };

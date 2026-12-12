@@ -1,9 +1,9 @@
 // Aba Ofertas Ativas: planejamento e acompanhamento. Não move cartão nem pausa anúncio.
-import { PAISES, cpaMaximo, diasNoAr, esc, formaFunil } from './regras.js?v=20261211e';
-import { codigo, filtrar, resumo } from './tracker.js?v=20261211e';
-import { CORTES_PUBLICO, avisos, doUtm, juntarPlanilha, lerPlanilha, mapaDeCalor, pagamentos, pixel, porDia, porNivel, porPublico } from './rastreamento.js?v=20261211e';
-import { tabelaMeta } from './tabelameta.js?v=20261211e';
-import { aquisicoes, converterGastos, diaDe as dia, diaLocal, dataVenda, fatorCambio, moedaTexto, lista as separarLista } from './metricas.js?v=20261211e';
+import { PAISES, cpaMaximo, diasNoAr, esc, formaFunil } from './regras.js?v=20261211f';
+import { codigo, filtrar, resumo } from './tracker.js?v=20261211f';
+import { CORTES_PUBLICO, avisos, doUtm, juntarPlanilha, lerPlanilha, mapaDeCalor, pagamentos, pixel, porDia, porNivel, porPublico } from './rastreamento.js?v=20261211f';
+import { tabelaMeta } from './tabelameta.js?v=20261211f';
+import { aquisicoes, converterGastos, converterVendas, cotacao, diaDe as dia, diaLocal, dataVenda, fatorCambio, moedaTexto, lista as separarLista } from './metricas.js?v=20261211f';
 
 const num = v => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 const div = (a, b) => (b > 0 ? a / b : null);
@@ -14,10 +14,8 @@ const soma = (l, f) => l.reduce((t, x) => t + (Number(f(x)) || 0), 0);
 export function avaliar(c, vendas, gastos, impostos = {}, hoje = new Date(), auto = {}) {
   const d = c.dados || {}, p = d.teste || {};
   const moeda = !d.pais || d.pais === 'Brasil' ? 'BRL' : 'USD';
-  const cambio = num(p.cambio); // R$ por US$, para gasto em reais numa oferta em dólar
-  const converte = moeda === 'USD' && cambio > 0;
-  const todos = converterGastos(gastos, moeda, p);
-  const f = filtrar(vendas, todos, { moeda, oferta: c.id, desde: d.inicio_teste || '' }, auto.cartoes || [c]);
+  const todos = converterGastos(gastos, moeda);
+  const f = filtrar(converterVendas(vendas, moeda), todos, { moeda, oferta: c.id, desde: d.inicio_teste || '' }, auto.cartoes || [c]);
   const r = resumo(f.vendas, f.gastos, impostos, p);
   const foraDaMoeda = todos.filter(g => g.oferta_id === c.id && g.moeda !== moeda && (!d.inicio_teste || g.dia >= d.inicio_teste)).length;
 
@@ -95,7 +93,7 @@ export function avaliar(c, vendas, gastos, impostos = {}, hoje = new Date(), aut
 
 const CAMPOS = [
   ['Oferta', [['versao', 'Versão (preço, página, funil)', 'text'], ['hipotese', 'Hipótese', 'text'], ['idioma', 'Idioma', 'text'], ['responsavel', 'Responsável', 'text']]],
-  ['Economia por pedido', [['custos', 'Outros custos por pedido', 'number'], ['perdas', 'Provisão de reembolso e chargeback (%)', 'number'], ['contribuicao', 'Contribuição desejada por pedido', 'number'], ['cambio', 'Câmbio: R$ por US$ (oferta em dólar)', 'number']]],
+  ['Economia por pedido', [['custos', 'Outros custos por pedido', 'number'], ['perdas', 'Provisão de reembolso e chargeback (%)', 'number'], ['contribuicao', 'Contribuição desejada por pedido', 'number']]],
   ['Risco e corte', [['orcamento', 'Orçamento de mídia', 'number'], ['perda_max', 'Perda máxima aceita', 'number']]],
   ['Funil (preencha só para corrigir o que veio medido)', [['impressoes', 'Impressões', 'number'], ['visitas', 'Visitas na página', 'number'], ['checkouts', 'Checkouts iniciados', 'number']]],
   ['Referências do funil: abaixo disso é gargalo (%)', [['ref_ctr', 'Impressão → clique', 'number'], ['ref_visita', 'Clique → visita', 'number'], ['ref_checkout', 'Visita → checkout', 'number'], ['ref_venda', 'Checkout → venda', 'number']]],
@@ -133,18 +131,23 @@ export function emTeste(tela, ctx) {
     const d = c.dados || {}, meta = metas[c.id] || { linhas: [] };
     const noTeste = y => !d.inicio_teste || y.dia >= d.inicio_teste;
     const daCasa = eventos.filter(e => e.oferta === codigo(c) && noTeste(e));
-    const linhas = (meta.linhas || []).filter(noTeste);
+    const originais = (meta.linhas || []).filter(noTeste);
     const nosso = tipo => daCasa.filter(e => e.tipo === tipo).reduce((t, e) => t + Number(e.total), 0);
-    const medido = m => linhas.reduce((t, l) => t + (Number(l[m]) || 0), 0);
+    const medido = m => originais.reduce((t, l) => t + (Number(l[m]) || 0), 0);
     const a = avaliar(c, vendas, gastos, impostos, new Date(), { cartoes, impressoes: medido('impressoes'), visitas: medido('visitas') || nosso('visita'), checkouts: nosso('checkout') || medido('checkouts') });
-    const daOferta = filtrar(vendas, [], { moeda: a.moeda, oferta: c.id, desde: d.inicio_teste || '' }, cartoes).vendas;
-    const pedidos = filtrar(vendas, [], { todasMoedas: true, oferta: c.id, desde: d.inicio_teste || '' }, cartoes).vendas;
-    const cambio = num(d.teste?.cambio);
-    const fator = (fatorCambio(meta.moeda || a.moeda, a.moeda, d.teste) ?? NaN) * (1 + (num(impostos.meta) || 0) / 100);
-    const regra = { fator, impostos, plano: d.teste || {} };
+    // cada dia de anúncio vira a moeda da oferta pela cotação daquele dia
+    const linhas = originais.map(l => ({ ...l, gasto: Number(l.gasto) * (fatorCambio(l.moeda || meta.moeda || a.moeda, a.moeda, l.dia) ?? NaN) }));
+    const convertidas = converterVendas(vendas, a.moeda);
+    const daOferta = filtrar(convertidas, [], { moeda: a.moeda, oferta: c.id, desde: d.inicio_teste || '' }, cartoes).vendas;
+    const pedidos = filtrar(convertidas, [], { todasMoedas: true, oferta: c.id, desde: d.inicio_teste || '' }, cartoes).vendas;
+    const fator = 1 + (num(impostos.meta) || 0) / 100;
+    // detalhamento de público não vem por dia: usa o câmbio médio efetivo dos dias
+    const base = soma(originais, l => l.gasto);
+    const fatorPublico = (base ? soma(linhas, l => l.gasto) / base : fatorCambio(meta.moeda || a.moeda, a.moeda) ?? NaN) * fator;
+    const regra = { fatorPublico, fator, impostos, plano: d.teste || {} };
     const estrutura = meta.estrutura || [];
     const anuncios = porNivel('anuncio', [...linhas, ...estrutura], daOferta, regra);
-    const aMao = gastos.filter(g => g.oferta_id === c.id && g.tipo === 'anuncio' && g.moeda === a.moeda && noTeste(g)).map(g => ({ dia: g.dia, gasto: Number(g.valor), cliques: g.cliques }));
+    const aMao = converterGastos(gastos, a.moeda).filter(g => g.oferta_id === c.id && g.tipo === 'anuncio' && g.moeda === a.moeda && noTeste(g)).map(g => ({ dia: g.dia, gasto: Number(g.valor), cliques: g.cliques }));
     const dias = porDia(linhas.length ? linhas : aMao, daOferta, linhas.length ? fator : 1);
     return { c, d, p: d.teste || {}, a, meta, linhas, estrutura, daOferta, pedidos, daCasa, regra, anuncios, dias, avisos: linhas.length ? avisos(dias, anuncios, linhas, daOferta) : [] };
   };
@@ -187,7 +190,7 @@ export function emTeste(tela, ctx) {
       },
 
       publico: () => CORTES_PUBLICO.map(([campo, nome]) => {
-        const l = porPublico(x.meta, campo, regra.fator);
+        const l = porPublico(x.meta, campo, regra.fatorPublico);
         return l.length ? `<h3>${nome}</h3>${tabela([nome, 'Gasto', 'Impressões', 'CTR', 'Compras (Meta)', 'Custo por compra'], l.map(y => [esc(y.valor), din(y.gasto), inteiro(y.impressoes), pct(y.ctr), inteiro(y.compras), din(y.custoCompra)]), '')}` : '';
       }).join('') || '<p class="vazio">Sem detalhamento de público. Na exportação do Gerenciador, adicione o detalhamento (idade, gênero ou posicionamento), ou ligue a Meta.</p>',
 
@@ -221,10 +224,10 @@ export function emTeste(tela, ctx) {
           <p class="vazio">${px.semUtm} de ${px.pagas} venda(s) sem criativo identificado. Até 15% de diferença o painel trata como normal (ponto de partida, não padrão de mercado).</p>`;
       },
 
-      pagamentos: () => x.pedidos.length ? [...new Set(x.pedidos.map(v => v.moeda || 'BRL'))].sort().map(moeda =>
-        `<h3>Pagamentos em ${esc(moeda)}</h3>` + tabela(['Forma', 'Pedidos', 'Aprovadas', 'Aprovação', 'Pendentes', 'Expiradas/canceladas', 'Recusadas', 'Abandonos', 'Devolvidas', 'Valor bruto aprovado'],
-          pagamentos(x.pedidos.filter(v => (v.moeda || 'BRL') === moeda)).map(y => [esc(y.forma), y.pedidos, y.aprovadas, pct(y.aprovacao), y.pendentes, y.expiradas, y.recusadas, y.abandonos, y.devolvidas, moedaTexto(y.valor, moeda)]), '')
-      ).join('') + `<p class="vazio">Pedidos sem UTM podem ser associados pelos produtos cadastrados no planejamento. Os cálculos de CPA e resultado usam somente ${esc(a.moeda)}.</p>` : '<p class="vazio">Nenhum pedido recebido da Cakto ainda.</p>',
+      pagamentos: () => x.pedidos.length ? [a.moeda].map(moeda =>
+        tabela(['Forma', 'Pedidos', 'Aprovadas', 'Aprovação', 'Pendentes', 'Expiradas/canceladas', 'Recusadas', 'Abandonos', 'Devolvidas', 'Valor bruto aprovado'],
+          pagamentos(x.pedidos).map(y => [esc(y.forma), y.pedidos, y.aprovadas, pct(y.aprovacao), y.pendentes, y.expiradas, y.recusadas, y.abandonos, y.devolvidas, moedaTexto(y.valor, moeda)]), '')
+      ).join('') + `<p class="vazio">Pedidos sem UTM podem ser associados pelos produtos cadastrados no planejamento. Pagamentos em outra moeda entram convertidos pela cotação do dia.</p>` : '<p class="vazio">Nenhum pedido recebido da Cakto ainda.</p>',
 
       planejamento: () => `<form data-form="${esc(c.id)}">
           <fieldset><legend>Preço e início</legend><div class="grade">
@@ -265,11 +268,12 @@ export function emTeste(tela, ctx) {
     const origem = { api: 'Meta', planilha: 'planilha', exemplo: 'exemplo' }[x.meta.origem];
     return `<nav class="pilulas" aria-label="Seções da oferta">${SECOES.map(([id, n]) => `<button type="button" data-secao="${id}" aria-pressed="${id === atual}">${n}</button>`).join('')}</nav>
       <div class="acoes"><span class="selo">UTM ${esc(codigo(x.c))}</span>
+        ${x.a.moeda === 'USD' && cotacao() ? `<span class="selo">US$ 1 = R$ ${cotacao().toFixed(2).replace('.', ',')}, cotação automática de cada dia</span>` : ''}
         <span class="selo">${origem ? `Anúncios: ${origem}${x.meta.atualizado ? ', ' + new Date(x.meta.atualizado).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : ''}` : 'Sem dados de anúncio'}</span>
         <label class="btn">Importar planilha<input type="file" accept=".csv,text/csv" data-planilha hidden></label>
         <button type="button" class="btn quieto" data-sincronizar>Atualizar da Meta</button>
         <button type="button" class="btn quieto" data-abrir>Abrir cartão</button></div>
-      ${x.a.foraDaMoeda ? `<p class="selo alerta">${x.a.foraDaMoeda} gasto(s) em outra moeda fora da conta${x.a.moeda === 'USD' ? ': informe o câmbio no planejamento' : ''}</p>` : ''}
+      ${x.a.foraDaMoeda ? `<p class="selo alerta">${x.a.foraDaMoeda} gasto(s) em outra moeda fora da conta: sem cotação no momento, recarregue o painel</p>` : ''}
       ${x.a.alvo > x.a.equilibrio && x.a.equilibrio > 0 ? '<p class="selo alerta">O CPA alvo está acima do equilíbrio estimado.</p>' : ''}
       ${x.meta.erro ? `<p class="selo alerta">${esc(x.meta.erro)}</p>` : ''}
       ${(x.meta.avisos || []).map(a => `<p class="selo alerta">${esc(a)}</p>`).join('')}
