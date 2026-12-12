@@ -1,7 +1,7 @@
 // Tela de Análise. Recebe o contexto do app para não depender de variáveis globais.
-import { esc, formaFunil } from './regras.js?v=20261211d';
-import { agrupar, codigo, cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js?v=20261211d';
-import { converterGastos, diaLocal, moedaTexto, soma } from './metricas.js?v=20261211d';
+import { esc, formaFunil } from './regras.js?v=20261211e';
+import { agrupar, codigo, cpaDaOferta, filtrar, linkUTM, resumo } from './tracker.js?v=20261211e';
+import { converterGastos, diaLocal, moedaTexto, soma } from './metricas.js?v=20261211e';
 
 const filtro = { periodo: '7', moeda: 'BRL', produto: '', fonte: '', oferta: '' };
 const hojeMenos = n => diaLocal(new Date(Date.now() - n * 864e5));

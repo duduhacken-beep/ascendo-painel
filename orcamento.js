@@ -1,6 +1,6 @@
 // Aba Orçamento: caixa da operação. Vendas e reembolsos da Cakto entram sozinhos; o resto é lançado à mão. Não converte câmbio.
-import { esc } from './regras.js?v=20261211d';
-import { diaLocal, dataVenda } from './metricas.js?v=20261211d';
+import { esc } from './regras.js?v=20261211e';
+import { diaLocal, dataVenda } from './metricas.js?v=20261211e';
 
 const CICLOS = [['mensal', 'Mensal'], ['anual', 'Anual']];
 const QUEM = [['ambos', 'Os dois'], ['Eduardo', 'Eduardo'], ['Kaio', 'Kaio']];

@@ -1,13 +1,13 @@
-import { db, URL_WEBHOOK } from './dados.js?v=20261211d';
-import { analise as telaAnalise } from './analise.js?v=20261211d';
-import { cpaDaOferta } from './tracker.js?v=20261211d';
-import { tarefas as telaTarefas } from './tarefas.js?v=20261211d';
-import { orcamento as telaOrcamento } from './orcamento.js?v=20261211d';
-import { emTeste } from './emteste.js?v=20261211d';
-import { exemplos } from './exemplos.js?v=20261211d';
-import { gastosComMeta } from './rastreamento.js?v=20261211d';
-import { abertura, prepararLogin } from './entrada.js?v=20261211d';
-import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=20261211d';
+import { db, URL_WEBHOOK } from './dados.js?v=20261211e';
+import { analise as telaAnalise } from './analise.js?v=20261211e';
+import { cpaDaOferta } from './tracker.js?v=20261211e';
+import { tarefas as telaTarefas } from './tarefas.js?v=20261211e';
+import { orcamento as telaOrcamento } from './orcamento.js?v=20261211e';
+import { emTeste } from './emteste.js?v=20261211e';
+import { exemplos } from './exemplos.js?v=20261211e';
+import { gastosComMeta } from './rastreamento.js?v=20261211e';
+import { abertura, prepararLogin } from './entrada.js?v=20261211e';
+import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=20261211e';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];

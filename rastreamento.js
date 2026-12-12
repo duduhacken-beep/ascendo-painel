@@ -2,9 +2,9 @@
 // Dados de mídia ficam em uma linha de `config` por oferta (id "meta:<cartão>"), vinda da planilha do
 // Gerenciador de Anúncios ou da função meta-sync: { moeda, origem, atualizado, linhas: [...], publico: [...] }
 
-import { dataVenda, diaDe, FUSO, soma, aquisicoes } from './metricas.js?v=20261211d';
-import { resumo } from './tracker.js?v=20261211d';
-export { diaDe } from './metricas.js?v=20261211d';
+import { dataVenda, diaDe, FUSO, soma, aquisicoes } from './metricas.js?v=20261211e';
+import { resumo } from './tracker.js?v=20261211e';
+export { diaDe } from './metricas.js?v=20261211e';
 const div = (a, b) => (b > 0 ? a / b : null);
 
 export const METRICAS = ['gasto', 'impressoes', 'alcance', 'cliques', 'visitas', 'ver_conteudo', 'checkouts', 'compras', 'video3s', 'thruplay'];
@@ -151,6 +151,8 @@ export function porNivel(nivel, linhas, vendas, ctx = {}) {
   vendas.forEach(v => {
     const u = doUtm(v[utm]);
     const candidatos = [...grupos.values()].filter(g => u.id ? g.id === u.id : u.nome && g.nome === u.nome);
+    // pendente, expirado e abandono sem anúncio não viram linha
+    if (candidatos.length !== 1 && !['paid', 'refunded', 'chargedback'].includes(v.status)) return;
     (candidatos.length === 1 ? candidatos[0] : grupo(`sem:${u.id || u.nome}`, u.nome || '(venda sem identificação)', u.id)).vendas.push(v);
   });
   return [...grupos.values()].map(g => {
