@@ -1,6 +1,6 @@
 // Aba Orçamento: caixa da operação. Vendas e reembolsos da Cakto entram sozinhos e os gastos das ofertas saem sozinhos; o resto é lançado à mão. Um caixa só, em R$: dólar entra pela cotação do dia.
-import { esc } from './regras.js?v=20261212b';
-import { diaLocal, dataVenda, cotacao, fatorCambio } from './metricas.js?v=20261212b';
+import { esc } from './regras.js?v=20261212c';
+import { diaLocal, dataVenda, cotacao, fatorCambio } from './metricas.js?v=20261212c';
 
 const CICLOS = [['mensal', 'Mensal'], ['anual', 'Anual']];
 const QUEM = [['ambos', 'Os dois'], ['Eduardo', 'Eduardo'], ['Kaio', 'Kaio']];
@@ -30,9 +30,18 @@ export function movsDeVendas(vendas) {
 // Gasto de cada oferta (Meta ou lançado nela) sai do caixa sozinho, uma linha por oferta e dia. Continua descontado
 // depois que a oferta para: o dinheiro já saiu. Antes de INICIO_AUTOMATICO fica fora (já está no saldo ajustado).
 const TIPOS_GASTO = { anuncio: ['Anúncios', 'Anúncios'], produto: ['Produto', 'Produto'], despesa: ['Outros', 'Despesa'] };
-export function movsDeGastos(gastos, cartoes = [], impostoMeta = 0) {
-  const dias = new Map();
+// contas = total por dia que a Meta cobrou em cada conta de anúncios. O que não está em nenhuma oferta (campanha sem
+// o código, renomeada, excluída, cartão apagado) entra como "sem oferta": o caixa não depende do vínculo.
+export function movsDeGastos(gastos, cartoes = [], impostoMeta = 0, contas = []) {
+  const dias = new Map(), vistos = new Set(), atribuido = new Map(), total = new Map(), semOferta = [];
   for (const g of gastos) {
+    // a mesma campanha ligada a duas ofertas conta uma vez só
+    if (g.tipo === 'anuncio' && g.anuncio_id) {
+      const chave = g.anuncio_id + g.dia;
+      if (vistos.has(chave)) continue;
+      vistos.add(chave);
+    }
+    if (g.tipo === 'anuncio') atribuido.set(`${g.dia}|${g.moeda || 'BRL'}`, (atribuido.get(`${g.dia}|${g.moeda || 'BRL'}`) || 0) + (Number(g.valor) || 0));
     const valor = Number(g.valor) * (g.tipo === 'anuncio' ? 1 + (Number(impostoMeta) || 0) / 100 : 1);
     if (!(g.dia >= INICIO_AUTOMATICO && valor > 0)) continue;
     const [categoria, nome] = TIPOS_GASTO[g.tipo] || TIPOS_GASTO.despesa, moeda = g.moeda || 'BRL';
@@ -42,7 +51,12 @@ export function movsDeGastos(gastos, cartoes = [], impostoMeta = 0) {
     d.valor += valor;
     dias.set(id, d);
   }
-  return [...dias].map(([id, d]) => ({ id, dados: { ...d, valor: centavos(d.valor) } }));
+  for (const l of contas) total.set(`${l.dia}|${l.moeda || 'BRL'}`, (total.get(`${l.dia}|${l.moeda || 'BRL'}`) || 0) + (Number(l.gasto) || 0));
+  for (const [chave, gasto] of total) {
+    const [dia, moeda] = chave.split('|'), resto = centavos((gasto - (atribuido.get(chave) || 0)) * (1 + (Number(impostoMeta) || 0) / 100));
+    if (dia >= INICIO_AUTOMATICO && resto > 0.05) semOferta.push({ id: `gasto:meta:${dia}:${moeda}`, dados: { descricao: 'Anúncios · Meta, fora das ofertas', tipo: 'saida', categoria: 'Anúncios', moeda, data: dia, quem: 'ambos', auto: 'Meta', valor: resto } });
+  }
+  return [...[...dias].map(([id, d]) => ({ id, dados: { ...d, valor: centavos(d.valor) } })), ...semOferta];
 }
 const somar = lista => centavos(lista.reduce((t, x) => t + Number(x.valor), 0));
 
@@ -111,8 +125,8 @@ export function emReais(d) {
 // ponytail: cada despesa fixa ("despesa:...") e movimentação ("mov:...") é uma linha de `config`;
 // apagar só marca `apagada`.
 export function orcamento(tela, ctx) {
-  const { fixas, vendas = [], gastos = [], cartoes = [], impostos = {}, db, salvou, falhou, avisar } = ctx;
-  const movs = [...ctx.movs, ...movsDeVendas(vendas), ...movsDeGastos(gastos, cartoes, impostos.meta)];
+  const { fixas, vendas = [], gastos = [], cartoes = [], impostos = {}, gastoContas = [], statusMeta = {}, db, salvou, falhou, avisar } = ctx;
+  const movs = [...ctx.movs, ...movsDeVendas(vendas), ...movsDeGastos(gastos, cartoes, impostos.meta, gastoContas)];
   const moeda = 'BRL', mes = ver.mes || hoje().slice(0, 7);
   const dados = movs.map(x => emReais(x.dados));
   const f = fluxo(dados, moeda, mes);
@@ -121,6 +135,10 @@ export function orcamento(tela, ctx) {
   const categorias = [...new Set(dados.map(m => m.categoria))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const extrato = movs.filter(({ dados: m }) => (ver.todos || m.data?.startsWith(mes)) && (!ver.categoria || m.categoria === ver.categoria))
     .sort((a, b) => b.dados.data.localeCompare(a.dados.data));
+  // sem a Meta o gasto de anúncio para de entrar; a tela precisa dizer desde quando
+  const quando = statusMeta.atualizado ? new Date(statusMeta.atualizado) : null;
+  const velha = quando && (statusMeta.ok === false || Date.now() - quando > 36e5);
+  const meta = quando ? `<span class="selo ${velha ? 'alerta' : ''}">${velha ? 'Meta com falha ou parada: pode faltar gasto. Última tentativa' : 'Meta atualizada'} ${quando.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>` : '';
   const ordem = [...fixas].sort((a, b) => !!a.dados.inativa - !!b.dados.inativa || a.dados.nome.localeCompare(b.dados.nome, 'pt-BR'));
 
   const cartao = (titulo, valor, nota, i, cor = '') => `<article class="bloco vidro" style="--i:${i}"><h3>${titulo}</h3><span class="numero ${cor}">${din(valor, moeda)}</span><p class="vazio">${nota}</p></article>`;
@@ -129,6 +147,7 @@ export function orcamento(tela, ctx) {
   tela.innerHTML = `
     <div class="topo"><h1>Orçamento</h1>
       <span class="selo ${cotacao() ? '' : 'alerta'}">${cotacao() ? `US$ 1 = ${din(cotacao(), 'BRL')} hoje` : 'Sem cotação do dólar: valores em US$ fora da soma'}</span>
+      ${meta}
       <div class="filtros"><select data-mes aria-label="Mês">${itens(meses.map(m => [m, nomeMes(m)]), mes)}</select></div>
       <button type="button" class="btn primario" data-nova-mov>Lançar movimentação</button></div>
     <div class="numeros">
@@ -205,7 +224,8 @@ export function orcamento(tela, ctx) {
         opcoes('moeda', 'Moeda', d.moeda, MOEDAS) +
         campo('data', 'Data', d.data, 'type="date" required') +
         opcoes('quem', 'Quem pagou ou recebeu', d.quem, QUEM) +
-        `<label class="larga">Observação<textarea name="obs" rows="3">${esc(d.obs)}</textarea></label>`,
+        `<label class="larga">Observação<textarea name="obs" rows="3">${esc(d.obs)}</textarea></label>` +
+        '<p class="vazio larga">Gasto de anúncio da Meta e vendas da Cakto já entram sozinhos. Lance aqui só o que for de fora deles, para não contar duas vezes.</p>',
       aoMontar: form => { form.tipo.onchange = () => { form.categoria.innerHTML = itens(daCategoria(form.tipo.value)); }; },
     });
   };
@@ -213,7 +233,8 @@ export function orcamento(tela, ctx) {
   // o ajuste vira uma linha no extrato com a diferença: o saldo tem uma fonte só
   const ajustar = () => modal({
     titulo: 'Ajustar saldo', salvarComo: 'mov:',
-    campos: campo('alvo', 'Saldo real hoje em R$, somando tudo', caixa, 'type="number" step="0.01" required'),
+    campos: campo('alvo', 'Saldo real hoje em R$, somando tudo', caixa, 'type="number" step="0.01" required') +
+      '<p class="vazio larga">O gasto de anúncio sai daqui no dia em que acontece, antes de a Meta cobrar no cartão. Informe o saldo já descontando o que ela ainda vai cobrar.</p>',
     aoMontar: (form, salvar) => {
       form.onsubmit = async ev => {
         ev.preventDefault();

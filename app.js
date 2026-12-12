@@ -1,14 +1,14 @@
-import { carregarCotacoes, cotacao } from './metricas.js?v=20261212b';
-import { db, URL_WEBHOOK } from './dados.js?v=20261212b';
-import { analise as telaAnalise } from './analise.js?v=20261212b';
-import { cpaDaOferta } from './tracker.js?v=20261212b';
-import { tarefas as telaTarefas } from './tarefas.js?v=20261212b';
-import { orcamento as telaOrcamento } from './orcamento.js?v=20261212b';
-import { emTeste } from './emteste.js?v=20261212b';
-import { exemplos } from './exemplos.js?v=20261212b';
-import { gastosComMeta } from './rastreamento.js?v=20261212b';
-import { abertura, prepararLogin } from './entrada.js?v=20261212b';
-import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=20261212b';
+import { carregarCotacoes, cotacao } from './metricas.js?v=20261212c';
+import { db, URL_WEBHOOK } from './dados.js?v=20261212c';
+import { analise as telaAnalise } from './analise.js?v=20261212c';
+import { cpaDaOferta } from './tracker.js?v=20261212c';
+import { tarefas as telaTarefas } from './tarefas.js?v=20261212c';
+import { orcamento as telaOrcamento } from './orcamento.js?v=20261212c';
+import { emTeste } from './emteste.js?v=20261212c';
+import { exemplos } from './exemplos.js?v=20261212c';
+import { gastosComMeta } from './rastreamento.js?v=20261212c';
+import { abertura, prepararLogin } from './entrada.js?v=20261212c';
+import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=20261212c';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -25,7 +25,7 @@ const comLista = (dados, v) => ({ lista: v === 'orderbumps' ? 'observacao' : v, 
 const STATUS = { aquecendo: 'Aquecendo', pronta: 'Pronta', em_uso: 'Em uso', restrita: 'Restrita', bloqueada: 'Bloqueada' };
 const TIPOS = ['BM', 'Conta de anúncio', 'Página', 'Perfil', 'Pixel', 'Domínio'];
 
-let cartoes = [], contas = [], vendas = [], gastos = [], impostos = {}, lista_tarefas = [], lista_despesas = [], lista_movs = [], busca = '', metas = {}, eventos = [], gastosTodos = [], catalogoMeta = [], statusMeta = {};
+let cartoes = [], contas = [], vendas = [], gastos = [], impostos = {}, lista_tarefas = [], lista_despesas = [], lista_movs = [], busca = '', metas = {}, eventos = [], gastosTodos = [], catalogoMeta = [], statusMeta = {}, gastoContas = [];
 // o que cada um já viu fica no próprio navegador
 const visto = () => localStorage.getItem('avisos_vistos') || '';
 const novas = () => vendas.filter(v => v.recebido_em > visto());
@@ -48,6 +48,7 @@ async function carregar() {
   metas = Object.fromEntries(config.filter(c => c.id.startsWith('meta:')).map(c => [c.id.slice(5), c.dados]));
   catalogoMeta = config.find(c => c.id === 'meta_catalogo')?.dados?.campanhas || [];
   statusMeta = config.find(c => c.id === 'meta_status')?.dados || {};
+  gastoContas = config.find(c => c.id === 'meta_caixa')?.dados?.linhas || [];
   juntarGastos();
   impostos = config.find(c => c.id === 'impostos')?.dados || {};
   lista_tarefas = config.filter(c => c.id.startsWith('tarefa:') && !c.dados.apagada);
@@ -481,7 +482,7 @@ const tarefas = tela => telaTarefas(tela, {
   salvou: linha => { lista_tarefas = [...lista_tarefas.filter(x => x.id !== linha.id), ...(linha.dados.apagada ? [] : [linha])]; render(); },
 });
 const orcamento = tela => telaOrcamento(tela, {
-  fixas: lista_despesas, movs: lista_movs, vendas, gastos: gastosTodos, cartoes, impostos, db, avisar, falhou,
+  fixas: lista_despesas, movs: lista_movs, vendas, gastos: gastosTodos, cartoes, impostos, gastoContas, statusMeta, db, avisar, falhou,
   salvou: linha => {
     const trocar = lista => [...lista.filter(x => x.id !== linha.id), ...(linha.dados.apagada ? [] : [linha])];
     if (linha.id.startsWith('mov:')) lista_movs = trocar(lista_movs); else lista_despesas = trocar(lista_despesas);
@@ -535,7 +536,7 @@ async function iniciar(acabouDeEntrar) {
   }, 400); });
   // Coleta de mídia somente enquanto o painel estiver aberto. Não altera campanhas.
   const sincronizarAberto = async () => {
-    if (document.hidden || verExemplos || location.search.includes('demo') || !cartoes.some(c => c.lista === 'teste') || sincronizarAberto.ocupado) return;
+    if (document.hidden || verExemplos || location.search.includes('demo') || (!statusMeta.atualizado && !cartoes.some(c => c.lista === 'teste')) || sincronizarAberto.ocupado) return;
     sincronizarAberto.ocupado = true;
     try { await db.sincronizarMeta(false); await carregar(); redesenharSeMudou(); }
     catch (e) { avisar(e.message || 'Falha ao atualizar a Meta'); }

@@ -1,9 +1,9 @@
 // Aba Ofertas Ativas: planejamento e acompanhamento. Não move cartão nem pausa anúncio.
-import { PAISES, cpaMaximo, diasNoAr, esc, formaFunil } from './regras.js?v=20261212b';
-import { codigo, filtrar, resumo } from './tracker.js?v=20261212b';
-import { CORTES_PUBLICO, avisos, doUtm, juntarPlanilha, lerPlanilha, mapaDeCalor, pagamentos, pixel, porDia, porNivel, porPublico } from './rastreamento.js?v=20261212b';
-import { tabelaMeta } from './tabelameta.js?v=20261212b';
-import { aquisicoes, converterGastos, converterVendas, cotacao, diaDe as dia, diaLocal, dataVenda, fatorCambio, moedaTexto, lista as separarLista } from './metricas.js?v=20261212b';
+import { PAISES, cpaMaximo, diasNoAr, esc, formaFunil } from './regras.js?v=20261212c';
+import { codigo, filtrar, resumo } from './tracker.js?v=20261212c';
+import { CORTES_PUBLICO, avisos, doUtm, juntarPlanilha, lerPlanilha, mapaDeCalor, pagamentos, pixel, porDia, porNivel, porPublico } from './rastreamento.js?v=20261212c';
+import { tabelaMeta } from './tabelameta.js?v=20261212c';
+import { aquisicoes, converterGastos, converterVendas, cotacao, diaDe as dia, diaLocal, dataVenda, fatorCambio, moedaTexto, lista as separarLista } from './metricas.js?v=20261212c';
 
 const num = v => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 const div = (a, b) => (b > 0 ? a / b : null);

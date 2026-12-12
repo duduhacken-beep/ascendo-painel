@@ -2,9 +2,9 @@
 // Dados de mídia ficam em uma linha de `config` por oferta (id "meta:<cartão>"), vinda da planilha do
 // Gerenciador de Anúncios ou da função meta-sync: { moeda, origem, atualizado, linhas: [...], publico: [...] }
 
-import { dataVenda, diaDe, FUSO, soma, aquisicoes } from './metricas.js?v=20261212b';
-import { resumo } from './tracker.js?v=20261212b';
-export { diaDe } from './metricas.js?v=20261212b';
+import { dataVenda, diaDe, FUSO, soma, aquisicoes } from './metricas.js?v=20261212c';
+import { resumo } from './tracker.js?v=20261212c';
+export { diaDe } from './metricas.js?v=20261212c';
 const div = (a, b) => (b > 0 ? a / b : null);
 
 export const METRICAS = ['gasto', 'impressoes', 'alcance', 'cliques', 'visitas', 'ver_conteudo', 'checkouts', 'compras', 'video3s', 'thruplay'];
@@ -116,7 +116,7 @@ export function gastosComMeta(gastos, metas) {
       if (!l.dia) continue;
       const moeda = l.moeda || m.moeda || 'BRL';
       cobertos.add(oferta + l.dia + moeda);
-      virtuais.push({ dia: l.dia, tipo: 'anuncio', valor: Number(l.gasto) || 0, moeda, cliques: l.cliques, oferta_id: oferta, importado: true });
+      virtuais.push({ dia: l.dia, tipo: 'anuncio', valor: Number(l.gasto) || 0, moeda, cliques: l.cliques, oferta_id: oferta, anuncio_id: l.anuncio_id, importado: true });
     }
   }
   return [...gastos.filter(g => !(g.tipo === 'anuncio' && cobertos.has(g.oferta_id + g.dia + (g.moeda || 'BRL')))), ...virtuais];
