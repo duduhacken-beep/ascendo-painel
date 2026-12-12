@@ -1,14 +1,14 @@
-import { carregarCotacoes } from './metricas.js?v=20261211f';
-import { db, URL_WEBHOOK } from './dados.js?v=20261211f';
-import { analise as telaAnalise } from './analise.js?v=20261211f';
-import { cpaDaOferta } from './tracker.js?v=20261211f';
-import { tarefas as telaTarefas } from './tarefas.js?v=20261211f';
-import { orcamento as telaOrcamento } from './orcamento.js?v=20261211f';
-import { emTeste } from './emteste.js?v=20261211f';
-import { exemplos } from './exemplos.js?v=20261211f';
-import { gastosComMeta } from './rastreamento.js?v=20261211f';
-import { abertura, prepararLogin } from './entrada.js?v=20261211f';
-import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=20261211f';
+import { carregarCotacoes, cotacao } from './metricas.js?v=20261212a';
+import { db, URL_WEBHOOK } from './dados.js?v=20261212a';
+import { analise as telaAnalise } from './analise.js?v=20261212a';
+import { cpaDaOferta } from './tracker.js?v=20261212a';
+import { tarefas as telaTarefas } from './tarefas.js?v=20261212a';
+import { orcamento as telaOrcamento } from './orcamento.js?v=20261212a';
+import { emTeste } from './emteste.js?v=20261212a';
+import { exemplos } from './exemplos.js?v=20261212a';
+import { gastosComMeta } from './rastreamento.js?v=20261212a';
+import { abertura, prepararLogin } from './entrada.js?v=20261212a';
+import { CHECKLISTS, PAISES, alertas, cpaMaximo, criterios, diasNoAr, ehNosso, enderecoLoja, esc, listaFotos, temNosso, nomeEvento, paragrafos, urlSegura } from './regras.js?v=20261212a';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -54,7 +54,11 @@ async function carregar() {
   lista_despesas = config.filter(c => c.id.startsWith('despesa:') && !c.dados.apagada);
   lista_movs = config.filter(c => c.id.startsWith('mov:') && !c.dados.apagada);
   contarNovas();
+  // a atualização automática só redesenha quando algo mudou; redesenhar à toa faz a tela piscar
+  assinatura = JSON.stringify([cotacao(), new Date().toDateString(), cartoes, contas, vendas, gastos, config, eventos]);
 }
+let assinatura = '', desenhada = '';
+const redesenharSeMudou = () => { if (assinatura !== desenhada && !$('#modal').open && !document.activeElement?.closest('#tela form')) render(); };
 
 // o resto do painel enxerga a mídia importada como gasto
 const juntarGastos = () => (gastosTodos = gastosComMeta(gastos, metas));
@@ -488,6 +492,7 @@ const TELAS = { producao, teste: ofertasTeste, tarefas, orcamento, analise, cont
 const atual = () => (TELAS[location.hash.slice(1)] ? location.hash.slice(1) : 'producao');
 
 async function render() {
+  desenhada = assinatura;
   const nome = atual(), tela = $('#tela');
   const rolagem = $('.quadro', tela)?.scrollLeft || 0;
   $$('.flutuante a, .sino').forEach(a => (a.hash === '#' + nome ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
@@ -526,13 +531,13 @@ async function iniciar(acabouDeEntrar) {
     const ultima = vendas[0]?.recebido_em || '';
     await carregar();
     if (vendas[0] && vendas[0].recebido_em > ultima) avisar(`${nomeEvento(vendas[0].evento)[0]}: ${vendas[0].moeda} ${vendas[0].valor}`);
-    if (!$('#modal').open && !document.activeElement?.closest('#tela form')) render();
+    redesenharSeMudou();
   }, 400); });
   // Coleta de mídia somente enquanto o painel estiver aberto. Não altera campanhas.
   const sincronizarAberto = async () => {
     if (document.hidden || verExemplos || location.search.includes('demo') || !cartoes.some(c => c.lista === 'teste') || sincronizarAberto.ocupado) return;
     sincronizarAberto.ocupado = true;
-    try { await db.sincronizarMeta(false); await carregar(); if (!$('#modal').open && !document.activeElement?.closest('#tela form')) render(); }
+    try { await db.sincronizarMeta(false); await carregar(); redesenharSeMudou(); }
     catch (e) { avisar(e.message || 'Falha ao atualizar a Meta'); }
     finally { sincronizarAberto.ocupado = false; }
   };

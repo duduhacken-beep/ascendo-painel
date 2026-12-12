@@ -1,4 +1,4 @@
-import { definirCotacoes } from './metricas.js?v=20261211f';
+import { definirCotacoes } from './metricas.js?v=20261212a';
 // node teste.mjs
 import assert from 'node:assert/strict';
 import { alertas, cpaMaximo, criterios, enderecoLoja, esc, formaFunil, listaFotos, paragrafos, urlSegura } from './regras.js';
