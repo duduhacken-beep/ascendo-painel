@@ -1,6 +1,6 @@
 // Aba Orçamento: caixa da operação. Vendas e reembolsos da Cakto entram sozinhos e os gastos das ofertas saem sozinhos; o resto é lançado à mão. Um caixa só, em R$: dólar entra pela cotação do dia.
-import { esc } from './regras.js?v=20261212c';
-import { diaLocal, dataVenda, cotacao, fatorCambio } from './metricas.js?v=20261212c';
+import { esc } from './regras.js?v=20261212d';
+import { diaLocal, dataVenda, cotacao, fatorCambio } from './metricas.js?v=20261212d';
 
 const CICLOS = [['mensal', 'Mensal'], ['anual', 'Anual']];
 const QUEM = [['ambos', 'Os dois'], ['Eduardo', 'Eduardo'], ['Kaio', 'Kaio']];

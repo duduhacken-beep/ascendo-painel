@@ -4,7 +4,7 @@ import {lerTudo} from './paginacao.js';
 import {estadoMeta,montar,intervalo} from './tabelameta.js';
 import {semUtm,porNivel,pixel,lerPlanilha,pagamentos} from './rastreamento.js';
 import {movsDeVendas,movsDeGastos,saldo} from './orcamento.js';
-import {diaLocal,aquisicoes,fatorCambio} from './metricas.js?v=20261212c';
+import {diaLocal,aquisicoes,fatorCambio} from './metricas.js?v=20261212d';
 import {linkUTM,daOferta,resumo} from './tracker.js';
 import {avaliar,emTeste} from './emteste.js';
 const marcados=()=>({conta:new Set(),campanha:new Set(),conjunto:new Set(),anuncio:new Set()});
@@ -121,7 +121,7 @@ test('cotação do dia converte venda, gasto e orçamento',()=>{
  assert.equal(converterGastos([{moeda:'BRL',valor:60,dia:'2026-12-11'}],'USD')[0].valor,10);
  definirCotacoes([]);assert.equal(fatorCambio('USD','BRL'),null);
 });
-import {definirCotacoes,cotacao,converterVendas,converterGastos} from './metricas.js?v=20261212c';
+import {definirCotacoes,cotacao,converterVendas,converterGastos} from './metricas.js?v=20261212d';
 import {emReais} from './orcamento.js';
 
 test('gasto de oferta sai do orçamento sozinho, somado por dia, sem contar o que veio antes',()=>{

@@ -1,4 +1,4 @@
-import { definirCotacoes } from './metricas.js?v=20261212c';
+import { definirCotacoes } from './metricas.js?v=20261212d';
 // node teste.mjs
 import assert from 'node:assert/strict';
 import { alertas, cpaMaximo, criterios, enderecoLoja, esc, formaFunil, listaFotos, paragrafos, urlSegura } from './regras.js';
@@ -119,4 +119,12 @@ console.log('ok');
   const n = montar([{ id: 'o', fator: 1, objetos: {}, vendas: [], linhas: [linha('c1', 'x'), linha('c2', 'x')] }], vazio());
   if (n.campanha.length !== 2 || n.conjunto.length !== 2 || n.conta.length !== 1 || n.conta[0].gasto !== 20) throw new Error('utm níveis');
   console.log('utm ok');
+}
+
+// funil tela por tela
+{
+  const { telas } = await import('./emteste.js');
+  assert.deepEqual(telas([{ tipo: 'e_02_q1', total: 6 }, { tipo: 'e_01_home', total: 7 }, { tipo: 'e_01_home', total: 3 }, { tipo: 'visita', total: 99 }]),
+    [['home', 10, 1, 4], ['Pergunta 1', 6, 0.6, null]]);
+  console.log('telas ok');
 }

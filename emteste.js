@@ -1,9 +1,9 @@
 // Aba Ofertas Ativas: planejamento e acompanhamento. Não move cartão nem pausa anúncio.
-import { PAISES, cpaMaximo, diasNoAr, esc, formaFunil } from './regras.js?v=20261212c';
-import { codigo, filtrar, resumo } from './tracker.js?v=20261212c';
-import { CORTES_PUBLICO, avisos, doUtm, juntarPlanilha, lerPlanilha, mapaDeCalor, pagamentos, pixel, porDia, porNivel, porPublico } from './rastreamento.js?v=20261212c';
-import { tabelaMeta } from './tabelameta.js?v=20261212c';
-import { aquisicoes, converterGastos, converterVendas, cotacao, diaDe as dia, diaLocal, dataVenda, fatorCambio, moedaTexto, lista as separarLista } from './metricas.js?v=20261212c';
+import { PAISES, cpaMaximo, diasNoAr, esc, formaFunil } from './regras.js?v=20261212d';
+import { codigo, filtrar, resumo } from './tracker.js?v=20261212d';
+import { CORTES_PUBLICO, avisos, doUtm, juntarPlanilha, lerPlanilha, mapaDeCalor, pagamentos, pixel, porDia, porNivel, porPublico } from './rastreamento.js?v=20261212d';
+import { tabelaMeta } from './tabelameta.js?v=20261212d';
+import { aquisicoes, converterGastos, converterVendas, cotacao, diaDe as dia, diaLocal, dataVenda, fatorCambio, moedaTexto, lista as separarLista } from './metricas.js?v=20261212d';
 
 const num = v => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 const div = (a, b) => (b > 0 ? a / b : null);
@@ -11,6 +11,18 @@ const soma = (l, f) => l.reduce((t, x) => t + (Number(f(x)) || 0), 0);
 
 // Os parâmetros ficam em cartao.dados.teste; país, ticket e início são os campos que o cartão já tem.
 // auto = o que já veio medido (planilha/Meta e script da página); o digitado no planejamento vale por cima
+// telas do funil (eventos "e_NN_tela"), na ordem da página: [nome, chegaram, fração do início, saíram nela]
+export function telas(eventos) {
+  const total = new Map();
+  for (const x of eventos) if (/^e_\d\d_/.test(x.tipo)) total.set(x.tipo, (total.get(x.tipo) || 0) + Number(x.total));
+  const l = [...total].sort(([a], [b]) => a.localeCompare(b));
+  return l.map(([tipo, n], i) => {
+    const nome = tipo.slice(5).replace(/^q(\d+)$/, 'Pergunta $1').replaceAll('_', ' ');
+    // a última tela não tem seguinte; ali quem some ou clicou no checkout ou desistiu
+    return [nome, n, div(n, l[0][1]), i + 1 < l.length ? Math.max(0, n - l[i + 1][1]) : null];
+  });
+}
+
 export function avaliar(c, vendas, gastos, impostos = {}, hoje = new Date(), auto = {}) {
   const d = c.dados || {}, p = d.teste || {};
   const moeda = !d.pais || d.pais === 'Brasil' ? 'BRL' : 'USD';
@@ -202,6 +214,7 @@ export function emTeste(tela, ctx) {
           const soma = tipo => daCasa.filter(e => e.versao === v && e.tipo === tipo).reduce((t, e) => t + Number(e.total), 0);
           return [esc(v), soma('visita'), soma('checkout'), pct(soma('visita') ? soma('checkout') / soma('visita') : null)];
         });
+        const etapas = telas(daCasa);
         return `<div class="funil">
             <svg viewBox="0 0 800 200" preserveAspectRatio="none" aria-hidden="true"><path class="brilho" d="${forma}"/><path d="${forma}" fill="#b81217"/></svg>
             <ol>${a.funil.etapas.map(([n, v]) => `<li><b>${v == null ? '—' : v.toLocaleString('pt-BR')}</b><span>${n}</span></li>`).join('')}</ol>
@@ -210,6 +223,7 @@ export function emTeste(tela, ctx) {
           ${tabela(['Passagem', 'Hoje', 'Referência', 'Situação', 'O que mexe aqui'], a.funil.passos.map(s => [s.nome, `<b>${pct(s.taxa)}</b>`, pct(s.referencia), selo(s), s.mexer]), '')}
           ${a.funil.precisa != null ? `<p class="vazio">Para caber no CPA-alvo, ${pct(a.funil.precisa)} das visitas precisam comprar. Hoje: ${pct(a.funil.tem)}.</p>` : ''}
           ${anuncios.some(y => y.visitas) ? `<h3>Funil por criativo</h3>${tabela(['Criativo', 'Impressão → clique', 'Visitas', 'Visita → checkout', 'Checkout → venda'], anuncios.map(y => [esc(y.nome), pct(y.ctr), inteiro(y.visitas), pct(y.visitaCheckout), pct(y.checkoutVenda)]), '')}` : ''}
+          ${etapas.length ? `<h3>Tela por tela</h3><p class="vazio">Visitantes que chegaram em cada tela. "Saíram aqui" é quem viu a tela e não viu a seguinte.</p>${tabela(['Tela', 'Chegaram', 'Do início', 'Saíram aqui'], etapas.map(([nome, n, do_inicio, sairam]) => [esc(nome), inteiro(n), pct(do_inicio), sairam == null ? '—' : `${inteiro(sairam)} (${pct(n ? sairam / n : null)})`]), '')}` : ''}
           ${versoes.length ? `<h3>Versões da página</h3>${tabela(['Versão', 'Visitas', 'Cliques no checkout', 'Visita → checkout'], versoes, '')}` : ''}`;
       },
 

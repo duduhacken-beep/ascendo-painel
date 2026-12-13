@@ -37,6 +37,8 @@
     if (enviado) guardar(marca, '1');
   };
   contar('visita');
+  // uma vez por sessão e por tela; a página chama com "NN_tela" para o painel saber a ordem
+  window.ascEtapa = nome => contar(`e_${nome}`);
   const ehCheckout = url => url.hostname === checkout || url.hostname.endsWith(`.${checkout}`);
   window.ascUTM = url => {
     const destino = new URL(url, location.href);
